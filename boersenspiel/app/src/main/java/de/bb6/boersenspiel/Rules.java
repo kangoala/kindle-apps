@@ -1,0 +1,43 @@
+package de.bb6.boersenspiel;
+
+/** Die Spielregeln in einfachen Worten. */
+final class Rules {
+    private Rules() {
+    }
+
+    static final String TEXT =
+            "Ziel\n"
+            + "Wer am Ende das meiste Vermögen hat, gewinnt. Vermögen = Bargeld + alle Aktien zum Schlusskurs.\n\n"
+            + "Vorbereitung\n"
+            + "Ein Tablet eröffnet das Spiel und legt in der Vorauswahl fest: Startkapital, Anzahl Handkarten, "
+            + "welche Kartenarten mitspielen und nach wie vielen ausgespielten Karten das Spiel endet. "
+            + "Alle Firmen starten mit dem Kurs 100. Jeder Spieler bekommt zufällig seine Handkarten – "
+            + "sie sind nur auf seinem eigenen Tablet zu sehen.\n\n"
+            + "Ein Zug\n"
+            + "1. Zu Beginn deines Zuges bekommst du automatisch eine neue Karte (mit ★ NEU markiert).\n"
+            + "2. Ist diese Karte eine Risikokarte, wird sie sofort für alle ausgespielt. Danach bekommst du eine Ersatzkarte.\n"
+            + "3. Dann entscheidest du dich:\n"
+            + "   • Eine Karte ausspielen: Die Kurse ändern sich sofort. Danach ist der nächste Spieler dran.\n"
+            + "   • Oder verzichten: Du spielst keine Karte, darfst dafür aber Aktien zum aktuellen Kurs kaufen "
+            + "und verkaufen, so oft du willst. Dann tippst du auf „Zug beenden“.\n\n"
+            + "Die Karten\n"
+            + "• Kurskarte: Eine bestimmte Firma steigt oder fällt.\n"
+            + "• Wahlkarte: Du wählst, welche Firma steigt oder fällt.\n"
+            + "• Verdoppeln / Halbieren: Du wählst die Firma.\n"
+            + "• Trendkarte: Eine Firma steigt, alle anderen fallen.\n"
+            + "• Risikokarten (rot): Börsenboom, Börsenpanik, Skandal, Sonderdividende, Kapitalerhöhung, Übernahme … "
+            + "Sie werden nie von Hand gespielt, sondern sofort beim Ziehen.\n\n"
+            + "Grenzen der Kurse\n"
+            + "• Steigt ein Kurs über 250, bleibt er bei 250. Jeder Aktionär bekommt den Betrag über 250 pro Aktie ausgezahlt.\n"
+            + "• Fällt ein Kurs unter 10, bleibt er bei 10. Jeder Aktionär muss 20 pro Aktie nachzahlen. "
+            + "Wer nicht genug Geld hat, gibt die Aktien, die er nicht bezahlen kann, an die Bank zurück.\n"
+            + "• Beim Halbieren wird auf volle Zehner abgerundet (z. B. 150 → 70).\n\n"
+            + "Spielende\n"
+            + "Sind so viele Karten ausgespielt wie vereinbart (Risikokarten zählen mit), endet das Spiel sofort. "
+            + "Das Spiel endet auch, wenn alle Karten aufgebraucht sind. Der Gastgeber kann es im Menü auch vorher beenden.\n\n"
+            + "Tipps\n"
+            + "• Tippe auf eine Firma auf dem Spielbrett, um zu sehen, wer wie viele Aktien besitzt.\n"
+            + "• Tippe einmal auf eine Karte, um sie auszuwählen – ein zweites Tippen spielt sie aus.\n"
+            + "• Mehrere Spieler an einem Tablet: Vor jedem Zug erscheint ein Hinweis, das Tablet weiterzugeben.\n"
+            + "• Bricht die WLAN-Verbindung ab, einfach auf „Neu verbinden“ tippen – dein Spielstand bleibt erhalten.";
+}

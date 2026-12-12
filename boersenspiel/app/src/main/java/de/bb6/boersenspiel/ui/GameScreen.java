@@ -1,0 +1,997 @@
+package de.bb6.boersenspiel.ui;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+import de.bb6.boersenspiel.net.GameSession;
+
+/** Der Spielbildschirm: Spielbrett, Mitspieler, eigene Handkarten und Aktionen. */
+public class GameScreen {
+
+    public interface Host {
+        void showRules();
+
+        void leaveGame();
+
+        void endGameForAll();
+    }
+
+    private final Activity a;
+    private final GameSession session;
+    private final Host host;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    public final FrameLayout root;
+    private final BoardView board;
+    private final TextView turnLabel, progressLabel, hintLabel, handTitle;
+    private final LinearLayout playersBox, logBox, handRow, actionBox, connBar;
+    private final TextView connText;
+    private final FrameLayout overlay;
+
+    private JSONObject view;
+    private int selectedCard = -1;
+    private int lastEventSeq = -1;
+    private int revealedFor = -1;
+    private int lastCurrent = -1;
+    private AlertDialog tradeDialog;
+    private TradePanel tradePanel;
+    private boolean gameOverShown = false;
+    private View banner;
+    private final Runnable hideBanner = new Runnable() {
+        @Override
+        public void run() {
+            removeBanner();
+        }
+    };
+
+    public GameScreen(Activity act, GameSession s, Host h) {
+        a = act;
+        session = s;
+        host = h;
+        int d4 = dp(4), d8 = dp(8);
+
+        root = new FrameLayout(a);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout main = Ui.vbox(a);
+        main.setPadding(d8, d4, d8, d8);
+        root.addView(main, new FrameLayout.LayoutParams(-1, -1));
+
+        // ---------------- Kopfzeile
+        LinearLayout top = Ui.hbox(a);
+        TextView title = Ui.text(a, "Börsenspiel", 22, Ui.GOLD, true);
+        top.addView(title);
+        turnLabel = Ui.text(a, "", 18, Ui.TEXT, true);
+        turnLabel.setGravity(Gravity.CENTER);
+        turnLabel.setPadding(dp(14), dp(4), dp(14), dp(4));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1);
+        tl.setMargins(dp(12), 0, dp(12), 0);
+        top.addView(turnLabel, tl);
+        progressLabel = Ui.text(a, "", 15, Ui.MUTED, false);
+        top.addView(progressLabel);
+        Button menu = Ui.smallButton(a, "☰ Menü", Ui.PANEL_LIGHT);
+        menu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMenu();
+            }
+        });
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+        ml.setMargins(dp(10), 0, 0, 0);
+        top.addView(menu, ml);
+        main.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+        connBar = Ui.hbox(a);
+        connBar.setBackground(Ui.round(Ui.RISK, dp(8)));
+        connBar.setPadding(d8, d4, d8, d4);
+        connText = Ui.text(a, "Verbindung zum Gastgeber verloren.", 16, Color.WHITE, true);
+        connBar.addView(connText, new LinearLayout.LayoutParams(0, -2, 1));
+        Button reconnect = Ui.smallButton(a, "Neu verbinden", Ui.GOLD);
+        reconnect.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                session.connect();
+            }
+        });
+        connBar.addView(reconnect);
+        connBar.setVisibility(View.GONE);
+        main.addView(connBar, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, d4, 0, 0));
+
+        // ---------------- Mitte: Brett + Spielerliste
+        LinearLayout middle = Ui.hbox(a);
+        middle.setGravity(Gravity.TOP);
+        board = new BoardView(a);
+        board.setOnCompanyClick(new BoardView.OnCompanyClick() {
+            @Override
+            public void onCompany(int company) {
+                onBoardTapped(company);
+            }
+        });
+        middle.addView(board, Ui.margins(Ui.lpw(3f), 0, 0, d8, 0));
+
+        LinearLayout side = Ui.vbox(a);
+        ScrollView ps = new ScrollView(a);
+        playersBox = Ui.vbox(a);
+        ps.addView(playersBox);
+        side.addView(ps, new LinearLayout.LayoutParams(-1, 0, 1.4f));
+        LinearLayout logPanel = Ui.vbox(a);
+        logPanel.setBackground(Ui.round(Ui.PANEL, dp(10)));
+        logPanel.setPadding(d8, d4, d8, d4);
+        logPanel.addView(Ui.text(a, "Letzte Ereignisse", 13, Ui.GOLD, true));
+        logBox = Ui.vbox(a);
+        logPanel.addView(logBox);
+        logPanel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showFullLog();
+            }
+        });
+        side.addView(logPanel, Ui.margins(new LinearLayout.LayoutParams(-1, 0, 1f), 0, d8, 0, 0));
+        middle.addView(side, Ui.lpw(1.35f));
+        main.addView(middle, Ui.margins(new LinearLayout.LayoutParams(-1, 0, 1), 0, d8, 0, 0));
+
+        // ---------------- Unten: Handkarten + Aktionen
+        LinearLayout bottom = Ui.hbox(a);
+        bottom.setBackground(Ui.round(Ui.PANEL, dp(12)));
+        bottom.setPadding(d8, d4, d8, d4);
+        LinearLayout handCol = Ui.vbox(a);
+        handTitle = Ui.text(a, "Deine Karten", 14, Ui.GOLD, true);
+        handCol.addView(handTitle);
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        handRow = Ui.hbox(a);
+        hs.addView(handRow);
+        handCol.addView(hs, new LinearLayout.LayoutParams(-1, -1));
+        bottom.addView(handCol, new LinearLayout.LayoutParams(0, -1, 1));
+        actionBox = Ui.vbox(a);
+        actionBox.setGravity(Gravity.CENTER);
+        bottom.addView(actionBox, Ui.margins(new LinearLayout.LayoutParams(dp(230), -1), d8, 0, 0, 0));
+        hintLabel = Ui.text(a, "", 14, Ui.TEXT, false);
+        main.addView(bottom, Ui.margins(new LinearLayout.LayoutParams(-1, dp(186)), 0, d8, 0, 0));
+
+        overlay = new FrameLayout(a);
+        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private int dp(float v) {
+        return Ui.dp(a, v);
+    }
+
+    // ================================================================= Aktualisieren
+
+    public void update() {
+        JSONObject v = session.view();
+        if (v == null) return;
+        view = v;
+        try {
+            render();
+        } catch (JSONException e) {
+            // ungültige Daten – nächste Aktualisierung abwarten
+        }
+    }
+
+    private String[] names() {
+        JSONArray n = view.optJSONArray("names");
+        String[] r = new String[4];
+        for (int i = 0; i < 4; i++) r[i] = n.optString(i);
+        return r;
+    }
+
+    private int[] ints(String key) {
+        JSONArray arr = view.optJSONArray(key);
+        int[] r = new int[4];
+        for (int i = 0; i < 4; i++) r[i] = arr.optInt(i);
+        return r;
+    }
+
+    private JSONObject playerById(int id) {
+        JSONArray ps = view.optJSONArray("players");
+        for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.optJSONObject(i);
+            if (p.optInt("id") == id) return p;
+        }
+        return null;
+    }
+
+    private List<Integer> mine() {
+        List<Integer> l = new ArrayList<>();
+        JSONArray m = view.optJSONArray("mine");
+        if (m != null) for (int i = 0; i < m.length(); i++) l.add(m.optInt(i));
+        return l;
+    }
+
+    private boolean myTurn() {
+        return mine().contains(view.optInt("current")) && !"OVER".equals(view.optString("phase"));
+    }
+
+    /** Spieler, dessen Karten gerade gezeigt werden (oder null, wenn verdeckt). */
+    private JSONObject shownPlayer() {
+        List<Integer> m = mine();
+        if (m.isEmpty()) return null;
+        int cur = view.optInt("current");
+        if (m.contains(cur)) {
+            if (m.size() > 1 && revealedFor != cur) return null; // Tablet wird weitergegeben
+            return playerById(cur);
+        }
+        if (m.size() == 1) return playerById(m.get(0));
+        return null; // mehrere Spieler an diesem Tablet: Karten verdeckt halten
+    }
+
+    private void render() throws JSONException {
+        String[] names = names();
+        int[] prices = ints("prices");
+        int current = view.optInt("current");
+        JSONObject cur = playerById(current);
+        String phase = view.optString("phase");
+        List<Integer> mine = mine();
+        boolean myTurn = myTurn();
+
+        if (current != lastCurrent) {
+            selectedCard = -1;
+            lastCurrent = current;
+        }
+
+        // Verbindung
+        connBar.setVisibility(!session.isHost && !session.isConnected() ? View.VISIBLE : View.GONE);
+        if (!session.isHost && !TextUtils.isEmpty(session.status())) connText.setText(session.status());
+
+        // Kopfzeile
+        String curName = cur != null ? cur.optString("name") : "?";
+        if (myTurn) {
+            turnLabel.setText(mine.size() > 1 ? curName + ", du bist am Zug!" : "Du bist am Zug!");
+            turnLabel.setBackground(Ui.round(Ui.GOLD, dp(20)));
+            turnLabel.setTextColor(Color.parseColor("#1A1A1A"));
+        } else {
+            turnLabel.setText("Am Zug: " + curName);
+            turnLabel.setBackground(Ui.round(Ui.PANEL_LIGHT, dp(20)));
+            turnLabel.setTextColor(Ui.TEXT);
+        }
+        progressLabel.setText("Gespielt: " + view.optInt("played") + " / " + view.optInt("limit")
+                + "   Stapel: " + view.optInt("deck"));
+
+        // Brett
+        JSONObject shown = shownPlayer();
+        int[] myShares = new int[4];
+        JSONObject sharesOf = shown != null ? shown : (mine.size() == 1 ? playerById(mine.get(0)) : null);
+        if (sharesOf != null) {
+            JSONArray sh = sharesOf.optJSONArray("shares");
+            for (int i = 0; i < 4; i++) myShares[i] = sh.optInt(i);
+        }
+        board.setData(names, prices, ints("lastPrices"), myShares, ints("bank"));
+        JSONObject ev = view.optJSONObject("event");
+        board.setHighlight(ev != null ? ev.optInt("company", -1) : -1);
+
+        renderPlayers(names, prices, current);
+        renderLog();
+        renderHand(shown, names, prices, myTurn, phase);
+        renderActions(shown, myTurn, phase, names, prices);
+
+        if (tradeDialog != null && tradeDialog.isShowing()) {
+            if (myTurn && "TRADE".equals(phase) && shown != null) tradePanel.refresh(shown, names, prices, ints("bank"));
+            else tradeDialog.dismiss();
+        }
+
+        // Tablet weitergeben (mehrere Spieler an einem Tablet)
+        if (myTurn && mine.size() > 1 && revealedFor != current) showPassCover(curName, current);
+
+        // Ereignis-Hinweis
+        if (ev != null) {
+            int seq = ev.optInt("seq");
+            if (lastEventSeq >= 0 && seq != lastEventSeq && !"OVER".equals(phase)) showEvent(ev);
+            lastEventSeq = seq;
+        }
+
+        if ("OVER".equals(phase) && !gameOverShown) {
+            gameOverShown = true;
+            if (tradeDialog != null) tradeDialog.dismiss();
+            showGameOver(names, prices);
+        }
+    }
+
+    private void renderPlayers(String[] names, int[] prices, int current) {
+        playersBox.removeAllViews();
+        JSONArray ps = view.optJSONArray("players");
+        for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.optJSONObject(i);
+            boolean isCur = p.optInt("id") == current;
+            LinearLayout box = Ui.vbox(a);
+            box.setBackground(isCur ? Ui.roundStroke(Ui.PANEL_LIGHT, dp(10), dp(2), Ui.GOLD) : Ui.round(Ui.PANEL, dp(10)));
+            box.setPadding(dp(8), dp(5), dp(8), dp(5));
+            LinearLayout line1 = Ui.hbox(a);
+            String dot = p.optBoolean("connected", true) ? "● " : "○ ";
+            TextView name = Ui.text(a, dot + p.optString("name") + (p.optBoolean("local") ? " (du)" : ""), 15,
+                    isCur ? Ui.GOLD : Ui.TEXT, true);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            line1.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            line1.addView(Ui.text(a, Ui.money(p.optInt("wealth")), 15, Ui.TEXT, true));
+            box.addView(line1);
+            LinearLayout line2 = Ui.hbox(a);
+            line2.addView(Ui.text(a, "Geld " + Ui.money(p.optInt("cash")) + "  ", 13, Ui.MUTED, false));
+            JSONArray sh = p.optJSONArray("shares");
+            for (int c = 0; c < 4; c++) {
+                TextView chip = Ui.text(a, String.valueOf(sh.optInt(c)), 12, Ui.isLight(Ui.COMPANY[c]) ? Color.BLACK : Color.WHITE, true);
+                chip.setBackground(Ui.round(Ui.COMPANY[c], dp(6)));
+                chip.setGravity(Gravity.CENTER);
+                chip.setMinWidth(dp(26));
+                chip.setPadding(dp(3), 0, dp(3), 0);
+                line2.addView(chip, Ui.margins(new LinearLayout.LayoutParams(-2, -2), 0, 0, dp(3), 0));
+            }
+            line2.addView(Ui.text(a, "  🂠 " + p.optInt("handCount"), 13, Ui.MUTED, false));
+            box.addView(line2);
+            playersBox.addView(box, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, 0, 0, dp(5)));
+        }
+    }
+
+    private void renderLog() {
+        logBox.removeAllViews();
+        JSONArray lg = view.optJSONArray("log");
+        if (lg == null) return;
+        int from = Math.max(0, lg.length() - 5);
+        for (int i = lg.length() - 1; i >= from; i--) {
+            TextView t = Ui.text(a, lg.optString(i).trim(), 12, i == lg.length() - 1 ? Ui.TEXT : Ui.MUTED, false);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            logBox.addView(t);
+        }
+    }
+
+    private void renderHand(JSONObject shown, String[] names, int[] prices, boolean myTurn, String phase) {
+        handRow.removeAllViews();
+        if (shown == null) {
+            List<Integer> m = mine();
+            handTitle.setText(m.isEmpty() ? "Zuschauer" : "Karten verdeckt – warte, bis einer deiner Spieler dran ist");
+            for (int i = 0; i < 3; i++) handRow.addView(cardBack(), cardParams());
+            return;
+        }
+        JSONArray hand = shown.optJSONArray("hand");
+        int lastDrawn = shown.optInt("lastDrawn", -1);
+        handTitle.setText((mine().size() > 1 ? "Karten von " + shown.optString("name") : "Deine Karten")
+                + " (" + (hand == null ? 0 : hand.length()) + ")"
+                + (myTurn && "CHOOSE".equals(phase) ? " – tippe eine Karte an" : ""));
+        if (hand == null || hand.length() == 0) {
+            handRow.addView(Ui.text(a, "Keine Karten auf der Hand.", 16, Ui.MUTED, false));
+            return;
+        }
+        for (int i = 0; i < hand.length(); i++) {
+            final JSONObject card = hand.optJSONObject(i);
+            final int id = card.optInt("id");
+            View cv = cardView(card, id == selectedCard, id == lastDrawn);
+            cv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onCardTapped(card);
+                }
+            });
+            handRow.addView(cv, cardParams());
+        }
+    }
+
+    private LinearLayout.LayoutParams cardParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(124), dp(146));
+        p.setMargins(0, dp(4), dp(8), 0);
+        return p;
+    }
+
+    private View cardBack() {
+        TextView t = Ui.text(a, "Börsen-\nspiel", 16, Ui.GOLD, true);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Ui.roundStroke(Ui.PANEL_LIGHT, dp(10), dp(2), Ui.GOLD));
+        return t;
+    }
+
+    private int cardColor(JSONObject card) {
+        int c = card.optInt("c", -1);
+        if (card.optBoolean("risk")) return Ui.RISK;
+        if (card.optBoolean("target")) return Ui.GOLD;
+        return c >= 0 && c < 4 ? Ui.COMPANY[c] : Ui.PANEL_LIGHT;
+    }
+
+    private View cardView(JSONObject card, boolean selected, boolean isNew) {
+        int col = cardColor(card);
+        LinearLayout box = Ui.vbox(a);
+        box.setBackground(Ui.roundStroke(Color.parseColor("#F7F3E8"), dp(10), dp(selected ? 4 : 1),
+                selected ? Ui.GOLD : Color.parseColor("#B0B0B0")));
+        box.setPadding(dp(3), dp(3), dp(3), dp(6));
+        TextView head = Ui.text(a, (isNew ? "★ NEU · " : "") + card.optString("title"), 13,
+                Ui.isLight(col) ? Color.parseColor("#1A1A1A") : Color.WHITE, true);
+        head.setBackground(Ui.round(col, dp(8)));
+        head.setGravity(Gravity.CENTER);
+        head.setPadding(dp(4), dp(6), dp(4), dp(6));
+        head.setSingleLine(true);
+        head.setEllipsize(TextUtils.TruncateAt.END);
+        box.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        TextView big = Ui.text(a, bigText(card), 24, Color.parseColor("#1A1A1A"), true);
+        big.setGravity(Gravity.CENTER);
+        box.addView(big, new LinearLayout.LayoutParams(-1, -2));
+        TextView body = Ui.text(a, card.optString("text"), 13, Color.parseColor("#333333"), false);
+        body.setGravity(Gravity.CENTER);
+        body.setPadding(dp(4), 0, dp(4), 0);
+        box.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (selected) {
+            box.setTranslationY(-dp(4));
+        }
+        return box;
+    }
+
+    private String bigText(JSONObject card) {
+        String t = card.optString("type");
+        int a1 = card.optInt("a");
+        switch (t) {
+            case "KURS":
+            case "WAHL":
+                return (a1 >= 0 ? "▲ +" : "▼ −") + Math.abs(a1);
+            case "DOPPEL":
+                return "× 2";
+            case "HALB":
+                return "÷ 2";
+            case "TREND":
+                return "▲ +" + a1;
+            default:
+                return "!";
+        }
+    }
+
+    private void renderActions(JSONObject shown, boolean myTurn, String phase, String[] names, int[] prices) {
+        actionBox.removeAllViews();
+        hintLabel.setGravity(Gravity.CENTER);
+        actionBox.addView(hintLabel, new LinearLayout.LayoutParams(-1, -2));
+        if (!myTurn || shown == null) {
+            JSONObject cur = playerById(view.optInt("current"));
+            hintLabel.setText("OVER".equals(phase) ? "Das Spiel ist beendet."
+                    : "Warte auf " + (cur != null ? cur.optString("name") : "…") + ".\nDu kannst dir in Ruhe deine Karten ansehen.");
+            return;
+        }
+        if ("CHOOSE".equals(phase)) {
+            JSONObject card = findCard(shown, selectedCard);
+            if (card == null) {
+                hintLabel.setText("Wähle eine Karte aus – oder verzichte und handle mit Aktien.");
+            } else if (card.optBoolean("target")) {
+                hintLabel.setText("Diese Karte gilt für eine Firma deiner Wahl.");
+            } else {
+                hintLabel.setText(preview(card, names, prices));
+            }
+            Button play = Ui.button(a, card != null && card.optBoolean("target") ? "Firma wählen & spielen" : "Karte ausspielen", Ui.UP);
+            play.setEnabled(card != null);
+            play.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    playSelected();
+                }
+            });
+            actionBox.addView(play, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+            Button skip = Ui.button(a, "Verzichten & Aktien handeln", Ui.GOLD);
+            skip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act("skip", null);
+                }
+            });
+            actionBox.addView(skip, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+        } else if ("TRADE".equals(phase)) {
+            hintLabel.setText("Du handelst. Kaufe oder verkaufe Aktien zum aktuellen Kurs.");
+            Button trade = Ui.button(a, "Aktien kaufen / verkaufen", Ui.GOLD);
+            trade.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openTrade();
+                }
+            });
+            actionBox.addView(trade, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+            Button end = Ui.button(a, "Zug beenden", Ui.UP);
+            end.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    act("end", null);
+                }
+            });
+            actionBox.addView(end, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+            if (tradeDialog == null || !tradeDialog.isShowing()) {
+                if (autoOpenTradeFor != view.optInt("turnNo")) {
+                    autoOpenTradeFor = view.optInt("turnNo");
+                    openTrade();
+                }
+            }
+        }
+    }
+
+    private int autoOpenTradeFor = -1;
+
+    private JSONObject findCard(JSONObject player, int id) {
+        if (player == null || id < 0) return null;
+        JSONArray h = player.optJSONArray("hand");
+        if (h == null) return null;
+        for (int i = 0; i < h.length(); i++) if (h.optJSONObject(i).optInt("id") == id) return h.optJSONObject(i);
+        return null;
+    }
+
+    /** Vorschau, was eine Karte mit festen Firmen bewirkt. */
+    private String preview(JSONObject card, String[] names, int[] prices) {
+        String t = card.optString("type");
+        int c = card.optInt("c"), a1 = card.optInt("a"), b = card.optInt("b");
+        if ("KURS".equals(t)) return "Vorschau:\n" + names[c] + " " + prices[c] + " → " + clampText(prices[c] + a1);
+        if ("TREND".equals(t)) {
+            StringBuilder s = new StringBuilder("Vorschau:\n" + names[c] + " " + prices[c] + " → " + clampText(prices[c] + a1));
+            for (int i = 0; i < 4; i++) if (i != c) s.append("\nandere −").append(b);
+            return s.toString().replaceAll("(\nandere −\\d+)+", "\nalle anderen −" + b);
+        }
+        return card.optString("text");
+    }
+
+    static String clampText(int v) {
+        if (v > 250) return "250 (+" + (v - 250) + " Ausschüttung)";
+        if (v < 10) return "10 (Nachschuss!)";
+        return String.valueOf(v);
+    }
+
+    static int previewTarget(String type, int amount, int price) {
+        switch (type) {
+            case "WAHL": return price + amount;
+            case "DOPPEL": return price * 2;
+            case "HALB": return (price / 2) / 10 * 10;
+            default: return price;
+        }
+    }
+
+    // ================================================================= Eingaben
+
+    private void onCardTapped(JSONObject card) {
+        if (!myTurn() || !"CHOOSE".equals(view.optString("phase"))) {
+            showCardInfo(card);
+            return;
+        }
+        int id = card.optInt("id");
+        if (selectedCard == id) {
+            playSelected();
+            return;
+        }
+        selectedCard = id;
+        update();
+    }
+
+    private void showCardInfo(JSONObject card) {
+        new AlertDialog.Builder(a)
+                .setTitle(card.optString("title"))
+                .setMessage(card.optString("text"))
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private void onBoardTapped(int company) {
+        // Infos zur Firma
+        String[] names = names();
+        int[] prices = ints("prices");
+        int[] bank = ints("bank");
+        StringBuilder s = new StringBuilder();
+        s.append("Aktueller Kurs: ").append(prices[company]).append("\n");
+        s.append("Aktien bei der Bank: ").append(bank[company]).append("\n\nAktionäre:\n");
+        JSONArray ps = view.optJSONArray("players");
+        boolean any = false;
+        for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.optJSONObject(i);
+            int n = p.optJSONArray("shares").optInt(company);
+            if (n > 0) {
+                any = true;
+                s.append("• ").append(p.optString("name")).append(": ").append(n).append(" Stk (")
+                        .append(Ui.money(n * prices[company])).append(")\n");
+            }
+        }
+        if (!any) s.append("noch niemand\n");
+        new AlertDialog.Builder(a).setTitle(names[company]).setMessage(s.toString()).setPositiveButton("OK", null).show();
+    }
+
+    private void playSelected() {
+        JSONObject shown = shownPlayer();
+        final JSONObject card = findCard(shown, selectedCard);
+        if (card == null) return;
+        if (!card.optBoolean("target")) {
+            JSONObject extra = new JSONObject();
+            try {
+                extra.put("card", card.optInt("id"));
+            } catch (JSONException ignored) {
+            }
+            act("play", extra);
+            return;
+        }
+        // Firma wählen
+        final String[] names = names();
+        final int[] prices = ints("prices");
+        LinearLayout box = Ui.vbox(a);
+        box.setPadding(dp(16), dp(12), dp(16), dp(12));
+        box.setBackgroundColor(Ui.BG);
+        TextView info = Ui.text(a, card.optString("title") + ": " + card.optString("text"), 17, Ui.TEXT, true);
+        box.addView(info);
+        final AlertDialog[] dlg = new AlertDialog[1];
+        for (int i = 0; i < 4; i++) {
+            final int company = i;
+            int np = previewTarget(card.optString("type"), card.optInt("a"), prices[i]);
+            Button b = Ui.button(a, names[i] + ":   " + prices[i] + "  →  " + clampText(np), Ui.COMPANY[i]);
+            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    JSONObject extra = new JSONObject();
+                    try {
+                        extra.put("card", card.optInt("id"));
+                        extra.put("target", company);
+                    } catch (JSONException ignored) {
+                    }
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    act("play", extra);
+                }
+            });
+            box.addView(b, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.addView(box);
+        dlg[0] = new AlertDialog.Builder(a).setTitle("Welche Firma?").setView(sv).setNegativeButton("Abbrechen", null).show();
+    }
+
+    private void act(String what, JSONObject extra) {
+        JSONObject shown = shownPlayer();
+        if (shown == null) return;
+        JSONObject o = extra != null ? extra : new JSONObject();
+        try {
+            o.put("a", what);
+            o.put("pid", shown.optInt("id"));
+        } catch (JSONException ignored) {
+        }
+        if ("play".equals(what)) selectedCard = -1;
+        session.act(o);
+    }
+
+    // ================================================================= Handeln
+
+    private void openTrade() {
+        JSONObject shown = shownPlayer();
+        if (shown == null) return;
+        tradePanel = new TradePanel();
+        tradePanel.refresh(shown, names(), ints("prices"), ints("bank"));
+        ScrollView sv = new ScrollView(a);
+        sv.addView(tradePanel.root);
+        tradeDialog = new AlertDialog.Builder(a)
+                .setView(sv)
+                .setPositiveButton("Zug beenden", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        act("end", null);
+                    }
+                })
+                .setNegativeButton("Schließen", null)
+                .show();
+    }
+
+    /** Fenster zum Kaufen und Verkaufen. */
+    private class TradePanel {
+        final LinearLayout root = Ui.vbox(a);
+        final TextView cashLabel;
+        final int[] qty = {1, 1, 1, 1};
+        final TextView[] qtyLabel = new TextView[4];
+        final TextView[] info = new TextView[4];
+        final Button[] buy = new Button[4];
+        final Button[] sell = new Button[4];
+        int cash;
+        int[] prices = new int[4];
+        int[] owned = new int[4];
+        int[] bank = new int[4];
+
+        TradePanel() {
+            root.setBackgroundColor(Ui.BG);
+            root.setPadding(dp(14), dp(10), dp(14), dp(10));
+            cashLabel = Ui.text(a, "", 20, Ui.GOLD, true);
+            root.addView(cashLabel);
+            for (int i = 0; i < 4; i++) {
+                final int c = i;
+                LinearLayout row = Ui.hbox(a);
+                row.setBackground(Ui.round(Ui.PANEL, dp(10)));
+                row.setPadding(dp(8), dp(6), dp(8), dp(6));
+                TextView name = Ui.text(a, "", 16, Ui.isLight(Ui.COMPANY[i]) ? Color.BLACK : Color.WHITE, true);
+                name.setBackground(Ui.round(Ui.COMPANY[i], dp(8)));
+                name.setPadding(dp(8), dp(6), dp(8), dp(6));
+                name.setMinWidth(dp(130));
+                info[i] = name;
+                row.addView(name);
+                Button minus = Ui.smallButton(a, "−", Ui.PANEL_LIGHT);
+                minus.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        qty[c] = Math.max(1, qty[c] - 1);
+                        refreshRow(c);
+                    }
+                });
+                row.addView(minus, Ui.margins(new LinearLayout.LayoutParams(-2, -2), dp(10), 0, 0, 0));
+                qtyLabel[i] = Ui.text(a, "1", 20, Ui.TEXT, true);
+                qtyLabel[i].setGravity(Gravity.CENTER);
+                row.addView(qtyLabel[i], new LinearLayout.LayoutParams(dp(48), -2));
+                Button plus = Ui.smallButton(a, "+", Ui.PANEL_LIGHT);
+                plus.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        qty[c] = qty[c] + 1;
+                        refreshRow(c);
+                    }
+                });
+                row.addView(plus);
+                Button plus5 = Ui.smallButton(a, "+5", Ui.PANEL_LIGHT);
+                plus5.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        qty[c] = qty[c] + 5;
+                        refreshRow(c);
+                    }
+                });
+                row.addView(plus5, Ui.margins(new LinearLayout.LayoutParams(-2, -2), dp(4), 0, 0, 0));
+                buy[i] = Ui.smallButton(a, "Kaufen", Ui.UP);
+                buy[i].setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        trade(c, qty[c]);
+                    }
+                });
+                row.addView(buy[i], Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), dp(10), 0, 0, 0));
+                sell[i] = Ui.smallButton(a, "Verkaufen", Ui.DOWN);
+                sell[i].setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        trade(c, -qty[c]);
+                    }
+                });
+                row.addView(sell[i], Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), dp(6), 0, 0, 0));
+                root.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
+            }
+            TextView hint = Ui.text(a, "Tipp: Mit „+“ und „+5“ die Stückzahl wählen. Du kannst beliebig oft kaufen und verkaufen, bis du den Zug beendest.", 13, Ui.MUTED, false);
+            root.addView(hint, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
+        }
+
+        void refresh(JSONObject player, String[] names, int[] prices, int[] bank) {
+            cash = player.optInt("cash");
+            this.prices = prices;
+            this.bank = bank;
+            JSONArray sh = player.optJSONArray("shares");
+            for (int i = 0; i < 4; i++) owned[i] = sh.optInt(i);
+            cashLabel.setText("Dein Geld: " + Ui.money(cash));
+            for (int i = 0; i < 4; i++) {
+                info[i].setText(names[i] + "\nKurs " + prices[i] + " · du: " + owned[i]);
+                refreshRow(i);
+            }
+        }
+
+        void refreshRow(int i) {
+            int q = qty[i];
+            qtyLabel[i].setText(String.valueOf(q));
+            buy[i].setText("Kaufen\n" + Ui.money(q * prices[i]));
+            sell[i].setText("Verkaufen\n" + Ui.money(q * prices[i]));
+            buy[i].setEnabled(q * prices[i] <= cash && q <= bank[i]);
+            sell[i].setEnabled(q <= owned[i]);
+        }
+
+        void trade(int c, int q) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("company", c);
+                o.put("qty", q);
+            } catch (JSONException ignored) {
+            }
+            act("trade", o);
+            qty[c] = 1;
+        }
+    }
+
+    // ================================================================= Overlays
+
+    private void showEvent(JSONObject ev) {
+        String kind = ev.optString("kind");
+        removeBanner();
+        boolean risk = "risk".equals(kind);
+        LinearLayout box = Ui.vbox(a);
+        box.setBackground(Ui.roundStroke(risk ? Ui.RISK : Ui.PANEL_LIGHT, dp(14), dp(3), risk ? Color.WHITE : Ui.GOLD));
+        box.setPadding(dp(18), dp(12), dp(18), dp(12));
+        box.addView(Ui.text(a, (risk ? "⚠ " : "") + ev.optString("title"), 22, risk ? Color.WHITE : Ui.GOLD, true));
+        box.addView(Ui.text(a, ev.optString("text"), 18, Color.WHITE, true));
+        JSONArray lines = ev.optJSONArray("lines");
+        if (lines != null) {
+            int shown = 0;
+            for (int i = 1; i < lines.length() && shown < 6; i++, shown++) {
+                box.addView(Ui.text(a, lines.optString(i), 14, Color.WHITE, false));
+            }
+        }
+        box.addView(Ui.text(a, "(antippen zum Schließen)", 12, risk ? Color.WHITE : Ui.MUTED, false));
+        box.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                removeBanner();
+            }
+        });
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(560), -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        p.topMargin = dp(60);
+        overlay.addView(box, p);
+        banner = box;
+        box.setAlpha(0f);
+        box.animate().alpha(1f).setDuration(250).start();
+        handler.removeCallbacks(hideBanner);
+        handler.postDelayed(hideBanner, risk ? 9000 : 4500);
+    }
+
+    private void removeBanner() {
+        if (banner != null) {
+            overlay.removeView(banner);
+            banner = null;
+        }
+    }
+
+    private void showPassCover(String name, final int playerId) {
+        final LinearLayout cover = Ui.vbox(a);
+        cover.setBackgroundColor(Ui.BG);
+        cover.setGravity(Gravity.CENTER);
+        cover.setClickable(true);
+        cover.addView(Ui.text(a, "Tablet weitergeben", 18, Ui.MUTED, false));
+        TextView t = Ui.text(a, name + " ist am Zug", 34, Ui.GOLD, true);
+        t.setGravity(Gravity.CENTER);
+        cover.addView(t);
+        cover.addView(Ui.text(a, "Die anderen bitte nicht auf die Karten schauen 🙂", 16, Ui.TEXT, false));
+        Button show = Ui.button(a, "Meine Karten zeigen", Ui.UP);
+        show.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                revealedFor = playerId;
+                root.removeView(cover);
+                update();
+            }
+        });
+        cover.addView(show, Ui.margins(new LinearLayout.LayoutParams(dp(320), -2), 0, dp(24), 0, 0));
+        // alte Abdeckung entfernen
+        for (int i = root.getChildCount() - 1; i >= 0; i--) {
+            if ("cover".equals(root.getChildAt(i).getTag())) root.removeViewAt(i);
+        }
+        cover.setTag("cover");
+        root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+        revealedFor = -2; // bis zum Antippen verdeckt
+    }
+
+    private void showGameOver(String[] names, int[] prices) {
+        removeBanner();
+        LinearLayout box = Ui.vbox(a);
+        box.setBackgroundColor(Color.argb(240, 15, 27, 51));
+        box.setGravity(Gravity.CENTER);
+        box.setClickable(true);
+        LinearLayout panel = Ui.panel(a);
+        panel.addView(Ui.text(a, "🏆 Spielende", 30, Ui.GOLD, true));
+        panel.addView(Ui.text(a, "Alle Aktien werden zum Schlusskurs bewertet.", 15, Ui.MUTED, false));
+        List<JSONObject> ps = new ArrayList<>();
+        JSONArray arr = view.optJSONArray("players");
+        for (int i = 0; i < arr.length(); i++) ps.add(arr.optJSONObject(i));
+        Collections.sort(ps, new Comparator<JSONObject>() {
+            @Override
+            public int compare(JSONObject x, JSONObject y) {
+                return y.optInt("wealth") - x.optInt("wealth");
+            }
+        });
+        int rank = 0;
+        for (JSONObject p : ps) {
+            rank++;
+            int cash = p.optInt("cash");
+            int wealth = p.optInt("wealth");
+            LinearLayout row = Ui.hbox(a);
+            row.setPadding(0, dp(6), 0, dp(6));
+            TextView place = Ui.text(a, rank == 1 ? "🥇" : rank == 2 ? "🥈" : rank == 3 ? "🥉" : rank + ".", 22, Ui.TEXT, true);
+            row.addView(place, new LinearLayout.LayoutParams(dp(50), -2));
+            row.addView(Ui.text(a, p.optString("name"), 20, rank == 1 ? Ui.GOLD : Ui.TEXT, true), new LinearLayout.LayoutParams(dp(200), -2));
+            row.addView(Ui.text(a, "Geld " + Ui.money(cash) + "  ·  Aktien " + Ui.money(wealth - cash), 15, Ui.MUTED, false), new LinearLayout.LayoutParams(dp(300), -2));
+            row.addView(Ui.text(a, Ui.money(wealth), 20, Ui.TEXT, true));
+            panel.addView(row);
+        }
+        LinearLayout btns = Ui.hbox(a);
+        Button back = Ui.button(a, "Zurück zum Start", Ui.GOLD);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.leaveGame();
+            }
+        });
+        btns.addView(back);
+        Button look = Ui.button(a, "Brett ansehen", Ui.PANEL_LIGHT);
+        final LinearLayout fbox = box;
+        look.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                root.removeView(fbox);
+            }
+        });
+        btns.addView(look, Ui.margins(new LinearLayout.LayoutParams(-2, -2), dp(12), 0, 0, 0));
+        panel.addView(btns, Ui.margins(new LinearLayout.LayoutParams(-2, -2), 0, dp(16), 0, 0));
+        ScrollView sv = new ScrollView(a);
+        sv.addView(panel);
+        box.addView(sv, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(box, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void showMenu() {
+        List<String> items = new ArrayList<>();
+        items.add("Spielregeln");
+        items.add("Ganzes Protokoll");
+        if (session.isHost && view != null && !"OVER".equals(view.optString("phase"))) items.add("Spiel jetzt beenden (für alle)");
+        items.add("Spiel verlassen");
+        final String[] arr = items.toArray(new String[0]);
+        new AlertDialog.Builder(a).setTitle("Menü").setItems(arr, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface d, int which) {
+                String s = arr[which];
+                if (s.startsWith("Spielregeln")) host.showRules();
+                else if (s.startsWith("Ganzes")) showFullLog();
+                else if (s.startsWith("Spiel jetzt")) {
+                    new AlertDialog.Builder(a).setMessage("Spiel für alle beenden und auswerten?")
+                            .setPositiveButton("Ja, beenden", new DialogInterface.OnClickListener() {
+                                @Override
+                                public void onClick(DialogInterface d2, int w) {
+                                    host.endGameForAll();
+                                }
+                            }).setNegativeButton("Nein", null).show();
+                } else confirmLeave();
+            }
+        }).show();
+    }
+
+    public void confirmLeave() {
+        boolean over = view != null && "OVER".equals(view.optString("phase"));
+        if (over) {
+            host.leaveGame();
+            return;
+        }
+        new AlertDialog.Builder(a)
+                .setMessage(session.isHost
+                        ? "Du bist der Gastgeber. Wenn du gehst, endet das Spiel für alle. Wirklich verlassen?"
+                        : "Spiel verlassen? Du kannst später über „Einem Spiel beitreten“ wieder einsteigen.")
+                .setPositiveButton("Verlassen", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        host.leaveGame();
+                    }
+                })
+                .setNegativeButton("Weiterspielen", null).show();
+    }
+
+    private void showFullLog() {
+        if (view == null) return;
+        JSONArray lg = view.optJSONArray("log");
+        StringBuilder s = new StringBuilder();
+        for (int i = lg.length() - 1; i >= 0; i--) s.append(lg.optString(i)).append("\n");
+        TextView t = Ui.text(a, s.toString(), 15, Ui.TEXT, false);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setBackgroundColor(Ui.BG);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(t);
+        new AlertDialog.Builder(a).setTitle("Protokoll (neueste oben)").setView(sv).setPositiveButton("OK", null).show();
+    }
+
+    public void dispose() {
+        handler.removeCallbacksAndMessages(null);
+        if (tradeDialog != null) tradeDialog.dismiss();
+    }
+
+    @SuppressWarnings("unused")
+    private static void removeFromParent(View v) {
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+}

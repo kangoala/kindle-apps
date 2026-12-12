@@ -1,0 +1,71 @@
+package de.bb6.boersenspiel.game;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Einstellungen aus der Vorauswahl. */
+public class GameConfig {
+    public int startCash = 1000;
+    public int startPrice = 100;
+    public int handSize = 5;
+    public int cardLimit = 30;       // Spiel endet nach so vielen ausgespielten Karten
+    public int bankShares = 60;      // Aktien pro Firma in der Bank
+    public boolean useKurs = true;
+    public boolean useWahl = true;
+    public boolean useDoppel = true;
+    public boolean useTrend = true;
+    public boolean useRisiko = true;
+    public int riskLevel = 1;        // 0 = wenig, 1 = normal, 2 = viel
+    public String[] names = {"Sohlen AG", "Nordöl", "Chemie Union", "Hansa Bank"};
+
+    public JSONObject toJson() throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("startCash", startCash);
+        o.put("startPrice", startPrice);
+        o.put("handSize", handSize);
+        o.put("cardLimit", cardLimit);
+        o.put("bankShares", bankShares);
+        o.put("useKurs", useKurs);
+        o.put("useWahl", useWahl);
+        o.put("useDoppel", useDoppel);
+        o.put("useTrend", useTrend);
+        o.put("useRisiko", useRisiko);
+        o.put("riskLevel", riskLevel);
+        JSONArray n = new JSONArray();
+        for (String s : names) n.put(s);
+        o.put("names", n);
+        return o;
+    }
+
+    public static GameConfig fromJson(JSONObject o) {
+        GameConfig g = new GameConfig();
+        g.startCash = o.optInt("startCash", g.startCash);
+        g.startPrice = o.optInt("startPrice", g.startPrice);
+        g.handSize = o.optInt("handSize", g.handSize);
+        g.cardLimit = o.optInt("cardLimit", g.cardLimit);
+        g.bankShares = o.optInt("bankShares", g.bankShares);
+        g.useKurs = o.optBoolean("useKurs", g.useKurs);
+        g.useWahl = o.optBoolean("useWahl", g.useWahl);
+        g.useDoppel = o.optBoolean("useDoppel", g.useDoppel);
+        g.useTrend = o.optBoolean("useTrend", g.useTrend);
+        g.useRisiko = o.optBoolean("useRisiko", g.useRisiko);
+        g.riskLevel = o.optInt("riskLevel", g.riskLevel);
+        JSONArray n = o.optJSONArray("names");
+        if (n != null && n.length() == 4) {
+            for (int i = 0; i < 4; i++) g.names[i] = n.optString(i, g.names[i]);
+        }
+        return g;
+    }
+
+    /** Stellt sicher, dass mindestens eine normale Kartenart gewählt ist. */
+    public void sanitize() {
+        if (!useKurs && !useWahl && !useDoppel && !useTrend) useKurs = true;
+        if (handSize < 1) handSize = 1;
+        if (cardLimit < 1) cardLimit = 1;
+        for (int i = 0; i < 4; i++) {
+            if (names[i] == null || names[i].trim().isEmpty()) names[i] = "Firma " + (i + 1);
+            names[i] = names[i].trim();
+        }
+    }
+}

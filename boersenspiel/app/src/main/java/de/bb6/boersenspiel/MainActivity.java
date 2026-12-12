@@ -1,0 +1,693 @@
+package de.bb6.boersenspiel;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import de.bb6.boersenspiel.game.GameConfig;
+import de.bb6.boersenspiel.net.Connection;
+import de.bb6.boersenspiel.net.GameSession;
+import de.bb6.boersenspiel.net.NsdHelper;
+import de.bb6.boersenspiel.ui.GameScreen;
+import de.bb6.boersenspiel.ui.Ui;
+
+public class MainActivity extends Activity implements GameSession.Listener, GameScreen.Host {
+
+    /** Die laufende Partie überlebt das Drehen des Bildschirms. */
+    private static GameSession session;
+
+    private SharedPreferences prefs;
+    private String device;
+    private NsdHelper nsd;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final GameSession.Poster poster = new GameSession.Poster() {
+        @Override
+        public void post(Runnable r) {
+            main.post(r);
+        }
+    };
+
+    private String screen = "";
+    private GameScreen game;
+    private Runnable lobbyRefresh;
+    private Runnable rulesBack;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        prefs = getSharedPreferences("boersenspiel", MODE_PRIVATE);
+        device = prefs.getString("device", null);
+        if (device == null) {
+            device = UUID.randomUUID().toString();
+            prefs.edit().putString("device", device).apply();
+        }
+        nsd = new NsdHelper(this);
+        if (session != null) {
+            session.setListener(this);
+            if (session.gameRunning()) showGame();
+            else showLobby();
+        } else {
+            showStart();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        nsd.stopDiscovery();
+        if (isFinishing() && session != null) {
+            nsd.unregister();
+            session.close();
+            session = null;
+        }
+        if (game != null) game.dispose();
+    }
+
+    @Override
+    public void onBackPressed() {
+        switch (screen) {
+            case "game":
+                game.confirmLeave();
+                break;
+            case "lobby":
+                confirmLeaveLobby();
+                break;
+            case "rules":
+                if (rulesBack != null) rulesBack.run();
+                else showStart();
+                break;
+            case "setup":
+            case "join":
+                nsd.stopDiscovery();
+                showStart();
+                break;
+            default:
+                super.onBackPressed();
+        }
+    }
+
+    // ================================================================= Listener
+
+    @Override
+    public void onChanged() {
+        if (session == null) return;
+        if (session.gameRunning()) {
+            if (!"game".equals(screen) && !"rules".equals(screen)) showGame();
+            else if (game != null) game.update();
+            return;
+        }
+        if ("join".equals(screen) || "lobby".equals(screen)) {
+            if (!session.isHost && session.lobbyView() != null && session.isConnected() && "join".equals(screen)) {
+                showLobby();
+                return;
+            }
+            if (lobbyRefresh != null) lobbyRefresh.run();
+        }
+    }
+
+    @Override
+    public void onMessage(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    // ================================================================= Start
+
+    private ScrollView page(LinearLayout content) {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Ui.BG);
+        sv.setFillViewport(true);
+        int p = Ui.dp(this, 20);
+        content.setPadding(p, p, p, p);
+        sv.addView(content);
+        return sv;
+    }
+
+    private void showStart() {
+        screen = "start";
+        lobbyRefresh = null;
+        LinearLayout c = Ui.vbox(this);
+        c.setGravity(Gravity.CENTER);
+        TextView title = Ui.text(this, "📈 Börsenspiel", 44, Ui.GOLD, true);
+        title.setGravity(Gravity.CENTER);
+        c.addView(title);
+        TextView sub = Ui.text(this, "Aktien, Kurse und Risiko – für 2 bis 6 Spieler auf einem oder mehreren Tablets", 17, Ui.MUTED, false);
+        sub.setGravity(Gravity.CENTER);
+        c.addView(sub);
+        c.addView(Ui.spacer(this, 28));
+
+        Button host = Ui.button(this, "Neues Spiel eröffnen", Ui.UP);
+        host.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSetup();
+            }
+        });
+        c.addView(host, new LinearLayout.LayoutParams(Ui.dp(this, 380), -2));
+        c.addView(Ui.spacer(this, 12));
+        Button join = Ui.button(this, "Einem Spiel beitreten", Ui.GOLD);
+        join.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showJoin();
+            }
+        });
+        c.addView(join, new LinearLayout.LayoutParams(Ui.dp(this, 380), -2));
+        c.addView(Ui.spacer(this, 12));
+        Button rules = Ui.button(this, "Spielregeln", Ui.PANEL_LIGHT);
+        rules.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                rulesBack = null;
+                showRules();
+            }
+        });
+        c.addView(rules, new LinearLayout.LayoutParams(Ui.dp(this, 380), -2));
+        c.addView(Ui.spacer(this, 24));
+        TextView hint = Ui.text(this, "Mehrere Tablets: Alle müssen im selben WLAN sein. Ein Tablet eröffnet das Spiel, die anderen treten bei.\n"
+                + "Nur ein Tablet? Beim Eröffnen einfach alle Mitspieler an diesem Tablet eintragen.", 14, Ui.MUTED, false);
+        hint.setGravity(Gravity.CENTER);
+        c.addView(hint, new LinearLayout.LayoutParams(Ui.dp(this, 620), -2));
+        setContentView(page(c));
+    }
+
+    // ================================================================= Vorauswahl (Gastgeber)
+
+    private interface IntGetter {
+        int get();
+    }
+
+    private IntGetter stepper(LinearLayout parent, String label, int value, final int min, final int max, final int step, final String unit) {
+        LinearLayout row = Ui.hbox(this);
+        row.addView(Ui.text(this, label, 17, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final int[] v = {value};
+        final TextView val = Ui.text(this, value + unit, 19, Ui.GOLD, true);
+        val.setGravity(Gravity.CENTER);
+        Button minus = Ui.smallButton(this, "−", Ui.PANEL_LIGHT);
+        Button plus = Ui.smallButton(this, "+", Ui.PANEL_LIGHT);
+        minus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                v[0] = Math.max(min, v[0] - step);
+                val.setText(v[0] + unit);
+            }
+        });
+        plus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                v[0] = Math.min(max, v[0] + step);
+                val.setText(v[0] + unit);
+            }
+        });
+        row.addView(minus);
+        row.addView(val, new LinearLayout.LayoutParams(Ui.dp(this, 110), -2));
+        row.addView(plus);
+        parent.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        return new IntGetter() {
+            @Override
+            public int get() {
+                return v[0];
+            }
+        };
+    }
+
+    private CheckBox check(LinearLayout parent, String label, boolean on) {
+        CheckBox cb = new CheckBox(this);
+        cb.setText(label);
+        cb.setTextColor(Ui.TEXT);
+        cb.setTextSize(16);
+        cb.setChecked(on);
+        cb.setButtonTintList(ColorStateList.valueOf(Ui.GOLD));
+        cb.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        parent.addView(cb);
+        return cb;
+    }
+
+    private void showSetup() {
+        screen = "setup";
+        final GameConfig cfg = loadConfig();
+        LinearLayout c = Ui.vbox(this);
+        c.addView(Ui.text(this, "Neues Spiel – Vorauswahl", 28, Ui.GOLD, true));
+        c.addView(Ui.spacer(this, 10));
+        LinearLayout cols = Ui.hbox(this);
+        cols.setGravity(Gravity.TOP);
+        c.addView(cols, new LinearLayout.LayoutParams(-1, -2));
+
+        // ---- linke Spalte: Spieler & Firmen
+        LinearLayout left = Ui.panel(this);
+        cols.addView(left, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, Ui.dp(this, 10), 0));
+        left.addView(Ui.text(this, "Spieler an diesem Tablet", 19, Ui.GOLD, true));
+        left.addView(Ui.text(this, "Mitspieler mit eigenem Tablet treten später selbst bei.", 13, Ui.MUTED, false));
+        final LinearLayout nameList = Ui.vbox(this);
+        left.addView(nameList);
+        final List<EditText> nameFields = new ArrayList<>();
+        addNameField(nameList, nameFields, prefs.getString("name", ""), false);
+        String extra = prefs.getString("extraNames", "");
+        if (!extra.isEmpty()) for (String n : extra.split("\n")) addNameField(nameList, nameFields, n, true);
+        Button add = Ui.smallButton(this, "+ weiteren Spieler an diesem Tablet", Ui.PANEL_LIGHT);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (nameFields.size() < 6) addNameField(nameList, nameFields, "", true);
+            }
+        });
+        left.addView(add, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+
+        left.addView(Ui.spacer(this, 14));
+        left.addView(Ui.text(this, "Firmen (Namen frei wählbar)", 19, Ui.GOLD, true));
+        final EditText[] firms = new EditText[4];
+        for (int i = 0; i < 4; i++) {
+            LinearLayout row = Ui.hbox(this);
+            View dot = new View(this);
+            dot.setBackground(Ui.round(Ui.COMPANY[i], Ui.dp(this, 6)));
+            row.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+            firms[i] = Ui.edit(this, cfg.names[i], "Firma " + (i + 1));
+            row.addView(firms[i], Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), Ui.dp(this, 8), 0, 0, 0));
+            left.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        }
+
+        // ---- rechte Spalte: Regeln
+        LinearLayout right = Ui.panel(this);
+        cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        right.addView(Ui.text(this, "Spielregeln für diese Runde", 19, Ui.GOLD, true));
+        final IntGetter startCash = stepper(right, "Startkapital", cfg.startCash, 200, 10000, 100, " €");
+        final IntGetter hand = stepper(right, "Handkarten pro Spieler", cfg.handSize, 1, 10, 1, "");
+        final IntGetter limit = stepper(right, "Spielende nach … ausgespielten Karten", cfg.cardLimit, 5, 200, 5, "");
+        right.addView(Ui.spacer(this, 10));
+        right.addView(Ui.text(this, "Welche Karten kommen ins Spiel?", 17, Ui.TEXT, true));
+        final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt oder fällt)", cfg.useKurs);
+        final CheckBox wahl = check(right, "Wahlkarten (Firma frei wählbar, ±50 bis ±100)", cfg.useWahl);
+        final CheckBox dop = check(right, "Verdoppeln / Halbieren", cfg.useDoppel);
+        final CheckBox trend = check(right, "Trendkarten (eine Firma steigt, alle anderen fallen)", cfg.useTrend);
+        final CheckBox risk = check(right, "Risikokarten (werden sofort ausgespielt)", cfg.useRisiko);
+        final RadioGroup riskLevel = new RadioGroup(this);
+        riskLevel.setOrientation(RadioGroup.HORIZONTAL);
+        String[] lv = {"wenige", "normal", "viele"};
+        for (int i = 0; i < 3; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(1000 + i);
+            rb.setText(lv[i]);
+            rb.setTextColor(Ui.TEXT);
+            rb.setTextSize(16);
+            rb.setButtonTintList(ColorStateList.valueOf(Ui.GOLD));
+            riskLevel.addView(rb);
+        }
+        riskLevel.check(1000 + cfg.riskLevel);
+        LinearLayout rl = Ui.hbox(this);
+        rl.addView(Ui.text(this, "      Risikokarten: ", 15, Ui.MUTED, false));
+        rl.addView(riskLevel);
+        right.addView(rl);
+
+        c.addView(Ui.spacer(this, 14));
+        Button go = Ui.button(this, "Weiter: Spiel eröffnen", Ui.UP);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> names = new ArrayList<>();
+                for (EditText e : nameFields) {
+                    String n = e.getText().toString().trim();
+                    if (!n.isEmpty() && !names.contains(n)) names.add(n);
+                }
+                if (names.isEmpty()) {
+                    onMessage("Bitte gib deinen Namen ein.");
+                    return;
+                }
+                if (!kurs.isChecked() && !wahl.isChecked() && !dop.isChecked() && !trend.isChecked()) {
+                    onMessage("Bitte mindestens eine normale Kartenart auswählen.");
+                    return;
+                }
+                cfg.startCash = startCash.get();
+                cfg.handSize = hand.get();
+                cfg.cardLimit = limit.get();
+                cfg.useKurs = kurs.isChecked();
+                cfg.useWahl = wahl.isChecked();
+                cfg.useDoppel = dop.isChecked();
+                cfg.useTrend = trend.isChecked();
+                cfg.useRisiko = risk.isChecked();
+                cfg.riskLevel = Math.max(0, riskLevel.getCheckedRadioButtonId() - 1000);
+                for (int i = 0; i < 4; i++) cfg.names[i] = firms[i].getText().toString();
+                cfg.sanitize();
+                saveConfig(cfg);
+                prefs.edit().putString("name", names.get(0))
+                        .putString("extraNames", TextUtils.join("\n", names.subList(1, names.size()))).apply();
+                openLobby(cfg, names);
+            }
+        });
+        c.addView(go, new LinearLayout.LayoutParams(-1, -2));
+        Button back = Ui.button(this, "Zurück", Ui.PANEL_LIGHT);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showStart();
+            }
+        });
+        c.addView(back, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+        setContentView(page(c));
+    }
+
+    private void addNameField(final LinearLayout list, final List<EditText> fields, String value, boolean removable) {
+        final LinearLayout row = Ui.hbox(this);
+        final EditText e = Ui.edit(this, value, fields.isEmpty() ? "Dein Name" : "Name Mitspieler " + (fields.size() + 1));
+        row.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        if (removable) {
+            Button x = Ui.smallButton(this, "✕", Ui.PANEL_LIGHT);
+            x.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    fields.remove(e);
+                    list.removeView(row);
+                }
+            });
+            row.addView(x, Ui.margins(new LinearLayout.LayoutParams(-2, -2), Ui.dp(this, 6), 0, 0, 0));
+        }
+        fields.add(e);
+        list.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+    }
+
+    private GameConfig loadConfig() {
+        try {
+            String s = prefs.getString("config", null);
+            if (s != null) return GameConfig.fromJson(new JSONObject(s));
+        } catch (Exception ignored) {
+        }
+        return new GameConfig();
+    }
+
+    private void saveConfig(GameConfig cfg) {
+        try {
+            prefs.edit().putString("config", cfg.toJson().toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void openLobby(GameConfig cfg, List<String> names) {
+        try {
+            session = GameSession.host(cfg, names, device, poster);
+        } catch (Exception e) {
+            new AlertDialog.Builder(this).setTitle("Spiel konnte nicht eröffnet werden")
+                    .setMessage("Der Netzwerk-Anschluss ist belegt. Bitte die App ganz schließen und neu starten.\n\n" + e.getMessage())
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        session.setListener(this);
+        nsd.register("Börsenspiel von " + names.get(0), session.port());
+        showLobby();
+    }
+
+    // ================================================================= Lobby
+
+    private void showLobby() {
+        screen = "lobby";
+        final LinearLayout c = Ui.vbox(this);
+        setContentView(page(c));
+        lobbyRefresh = new Runnable() {
+            @Override
+            public void run() {
+                fillLobby(c);
+            }
+        };
+        fillLobby(c);
+    }
+
+    private void fillLobby(LinearLayout c) {
+        c.removeAllViews();
+        if (session == null) return;
+        c.addView(Ui.text(this, session.isHost ? "Spiel eröffnet – warte auf Mitspieler" : "Beigetreten – warte auf den Start", 26, Ui.GOLD, true));
+        c.addView(Ui.spacer(this, 10));
+        LinearLayout cols = Ui.hbox(this);
+        cols.setGravity(Gravity.TOP);
+        c.addView(cols, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout left = Ui.panel(this);
+        cols.addView(left, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, Ui.dp(this, 10), 0));
+        if (session.isHost) {
+            String ip = NsdHelper.localIp();
+            left.addView(Ui.text(this, "So treten die anderen bei", 19, Ui.GOLD, true));
+            left.addView(Ui.text(this, "1. Alle Tablets ins selbe WLAN.\n2. Börsenspiel-App öffnen → „Einem Spiel beitreten“.\n"
+                    + "3. Dieses Spiel in der Liste antippen – oder diese Adresse eintippen:", 16, Ui.TEXT, false));
+            TextView ipView = Ui.text(this, ip != null ? ip : "(kein WLAN gefunden!)", 34, Ui.GOLD, true);
+            ipView.setGravity(Gravity.CENTER);
+            left.addView(ipView, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 10), 0, 0));
+        } else {
+            left.addView(Ui.text(this, "Verbunden mit " + session.hostAddress(), 17, Ui.TEXT, true));
+            left.addView(Ui.text(this, "Der Gastgeber startet das Spiel, sobald alle da sind. Deine Karten erscheinen dann hier auf deinem Tablet.", 16, Ui.MUTED, false));
+            if (!session.isConnected() && !TextUtils.isEmpty(session.status())) {
+                left.addView(Ui.text(this, session.status(), 16, Ui.DOWN, true));
+                Button re = Ui.button(this, "Neu verbinden", Ui.GOLD);
+                re.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        session.connect();
+                    }
+                });
+                left.addView(re, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+            }
+        }
+        JSONObject lv = session.lobbyView();
+        if (lv != null) {
+            GameConfig cfg = GameConfig.fromJson(lv.optJSONObject("config"));
+            left.addView(Ui.spacer(this, 12));
+            left.addView(Ui.text(this, "Einstellungen", 17, Ui.GOLD, true));
+            StringBuilder kinds = new StringBuilder();
+            if (cfg.useKurs) kinds.append("Kurs, ");
+            if (cfg.useWahl) kinds.append("Wahl, ");
+            if (cfg.useDoppel) kinds.append("Verdoppeln/Halbieren, ");
+            if (cfg.useTrend) kinds.append("Trend, ");
+            if (cfg.useRisiko) kinds.append("Risiko, ");
+            String k = kinds.length() > 2 ? kinds.substring(0, kinds.length() - 2) : "";
+            left.addView(Ui.text(this, "Startkapital " + Ui.money(cfg.startCash) + " · " + cfg.handSize + " Handkarten\n"
+                    + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k + "\nFirmen: "
+                    + TextUtils.join(", ", cfg.names), 15, Ui.TEXT, false));
+        }
+
+        LinearLayout right = Ui.panel(this);
+        cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        right.addView(Ui.text(this, "Mitspieler", 19, Ui.GOLD, true));
+        int count = 0;
+        if (lv != null) {
+            JSONArray ps = lv.optJSONArray("players");
+            for (int i = 0; ps != null && i < ps.length(); i++) {
+                JSONObject p = ps.optJSONObject(i);
+                count++;
+                right.addView(Ui.text(this, "● " + p.optString("name") + (p.optBoolean("host") ? "  (Gastgeber-Tablet)" : ""), 18, Ui.TEXT, false));
+            }
+        }
+        if (count < 2) right.addView(Ui.text(this, "Mindestens 2 Spieler nötig.", 14, Ui.MUTED, false));
+
+        c.addView(Ui.spacer(this, 14));
+        if (session.isHost) {
+            Button start = Ui.button(this, "Spiel starten (" + count + " Spieler)", Ui.UP);
+            start.setEnabled(session.canStart());
+            start.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    nsd.unregister();
+                    session.startGame();
+                }
+            });
+            c.addView(start, new LinearLayout.LayoutParams(-1, -2));
+        }
+        Button leave = Ui.button(this, session.isHost ? "Abbrechen" : "Verlassen", Ui.PANEL_LIGHT);
+        leave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmLeaveLobby();
+            }
+        });
+        c.addView(leave, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+    }
+
+    private void confirmLeaveLobby() {
+        leaveGame();
+    }
+
+    // ================================================================= Beitreten
+
+    private void showJoin() {
+        screen = "join";
+        final LinearLayout c = Ui.vbox(this);
+        c.addView(Ui.text(this, "Einem Spiel beitreten", 28, Ui.GOLD, true));
+        c.addView(Ui.spacer(this, 10));
+        LinearLayout cols = Ui.hbox(this);
+        cols.setGravity(Gravity.TOP);
+        c.addView(cols, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout left = Ui.panel(this);
+        cols.addView(left, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, Ui.dp(this, 10), 0));
+        left.addView(Ui.text(this, "Dein Name", 19, Ui.GOLD, true));
+        final EditText name = Ui.edit(this, prefs.getString("name", ""), "Dein Name");
+        left.addView(name, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        left.addView(Ui.spacer(this, 14));
+        left.addView(Ui.text(this, "Adresse von Hand eingeben", 19, Ui.GOLD, true));
+        left.addView(Ui.text(this, "Steht auf dem Gastgeber-Tablet, z. B. 192.168.178.23", 14, Ui.MUTED, false));
+        final EditText ip = Ui.edit(this, prefs.getString("lastHost", ""), "z. B. 192.168.178.23");
+        ip.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        left.addView(ip, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        Button go = Ui.button(this, "Verbinden", Ui.UP);
+        go.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                connectTo(ip.getText().toString().trim(), name.getText().toString().trim());
+            }
+        });
+        left.addView(go, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+        final TextView status = Ui.text(this, "", 16, Ui.DOWN, true);
+        left.addView(status, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+
+        LinearLayout right = Ui.panel(this);
+        cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
+        right.addView(Ui.text(this, "Gefundene Spiele im WLAN", 19, Ui.GOLD, true));
+        final LinearLayout list = Ui.vbox(this);
+        right.addView(list);
+        final TextView searching = Ui.text(this, "Suche läuft … (das kann ein paar Sekunden dauern)", 15, Ui.MUTED, false);
+        list.addView(searching);
+
+        nsd.discover(new NsdHelper.FoundListener() {
+            @Override
+            public void onGamesChanged(Map<String, String> games) {
+                if (!"join".equals(screen)) return;
+                list.removeAllViews();
+                if (games.isEmpty()) list.addView(searching);
+                for (final Map.Entry<String, String> g : games.entrySet()) {
+                    Button b = Ui.button(MainActivity.this, g.getKey() + "\n" + g.getValue(), Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            connectTo(g.getValue(), name.getText().toString().trim());
+                        }
+                    });
+                    list.addView(b, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(MainActivity.this, 6), 0, 0));
+                }
+            }
+        });
+
+        lobbyRefresh = new Runnable() {
+            @Override
+            public void run() {
+                if (session != null && !session.isHost) {
+                    status.setText(session.status());
+                    status.setTextColor(session.isConnected() ? Ui.MUTED : Ui.DOWN);
+                }
+            }
+        };
+
+        c.addView(Ui.spacer(this, 14));
+        Button back = Ui.button(this, "Zurück", Ui.PANEL_LIGHT);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                nsd.stopDiscovery();
+                if (session != null) {
+                    session.close();
+                    session = null;
+                }
+                showStart();
+            }
+        });
+        c.addView(back, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(page(c));
+    }
+
+    private void connectTo(String address, String name) {
+        if (name.isEmpty()) {
+            onMessage("Bitte gib zuerst deinen Namen ein.");
+            return;
+        }
+        if (address.isEmpty()) {
+            onMessage("Bitte ein Spiel antippen oder die Adresse eingeben.");
+            return;
+        }
+        if (!address.contains(":")) address = address + ":" + Connection.PORT;
+        prefs.edit().putString("name", name).putString("lastHost", address.replace(":" + Connection.PORT, "")).apply();
+        if (session != null) session.close();
+        session = GameSession.join(address, name, device, poster);
+        session.setListener(this);
+    }
+
+    // ================================================================= Spiel
+
+    private void showGame() {
+        nsd.stopDiscovery();
+        screen = "game";
+        lobbyRefresh = null;
+        if (game == null) game = new GameScreen(this, session, this);
+        setContentView(game.root);
+        game.update();
+    }
+
+    @Override
+    public void showRules() {
+        final boolean fromGame = "game".equals(screen);
+        rulesBack = fromGame ? new Runnable() {
+            @Override
+            public void run() {
+                rulesBack = null;
+                showGame();
+            }
+        } : null;
+        screen = "rules";
+        LinearLayout c = Ui.vbox(this);
+        c.addView(Ui.text(this, "Spielregeln", 28, Ui.GOLD, true));
+        c.addView(Ui.spacer(this, 8));
+        LinearLayout p = Ui.panel(this);
+        p.addView(Ui.text(this, Rules.TEXT, 17, Ui.TEXT, false));
+        c.addView(p);
+        c.addView(Ui.spacer(this, 12));
+        Button back = Ui.button(this, fromGame ? "Zurück zum Spiel" : "Zurück", Ui.GOLD);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                onBackPressed();
+            }
+        });
+        c.addView(back, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(page(c));
+    }
+
+    @Override
+    public void leaveGame() {
+        nsd.stopDiscovery();
+        nsd.unregister();
+        if (session != null) {
+            session.setListener(null);
+            session.close();
+            session = null;
+        }
+        if (game != null) {
+            game.dispose();
+            game = null;
+        }
+        showStart();
+    }
+
+    @Override
+    public void endGameForAll() {
+        if (session != null && session.isHost) session.endGameNow();
+    }
+}
