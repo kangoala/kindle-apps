@@ -73,9 +73,20 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             session.setListener(this);
             if (session.gameRunning()) showGame();
             else showLobby();
+        } else if (getIntent() != null && getIntent().getStringExtra("demo") != null) {
+            startDemo(getIntent().getStringExtra("demo"));
         } else {
             showStart();
         }
+    }
+
+    /** Nur für automatische Tests: öffnet direkt ein Spiel. */
+    private void startDemo(String mode) {
+        List<String> names = new ArrayList<>();
+        names.add("Anna");
+        if ("hotseat".equals(mode)) names.add("Ben");
+        openLobby(new GameConfig(), names);
+        if (session != null && "hotseat".equals(mode)) session.startGame();
     }
 
     @Override

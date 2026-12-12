@@ -1,0 +1,42 @@
+#!/bin/bash
+# Wird in GitHub Actions im Emulator (Android 7.1, Tablet 1200x1920) ausgeführt.
+set -x
+mkdir -p shots
+shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
+tap() { python3 boersenspiel/tools/tap.py "$1"; }
+PKG=de.bb6.boersenspiel
+adb install -r Boersenspiel.apk
+adb shell settings put global window_animation_scale 0
+adb shell am start -n $PKG/.MainActivity; shot 01_start 6
+tap "Neues Spiel"; shot 02_vorauswahl
+adb shell input swipe 900 900 900 300; shot 03_vorauswahl_unten
+tap "Spielregeln" ; adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity; sleep 4; tap "Spielregeln"; shot 04_regeln
+
+# Gastgeber + Test-Mitspieler über das Netzwerk
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo lobby; sleep 4
+adb forward tcp:47820 tcp:47820
+java -cp bot:json.jar JoinBot 127.0.0.1 400 > shots/bot.log 2>&1 &
+shot 05_lobby 6
+tap "Spiel starten"; shot 06_spiel 3
+for i in 1 2 3; do
+  tap "NEU" || true; shot 07_karte_gewaehlt_$i 1
+  tap "Karte ausspielen"; tap "Firma wählen"; shot 08_firma_waehlen_$i 1
+  tap "Chemie"; shot 09_nach_zug_$i 2
+  sleep 8; shot 10_bot_zug_$i 1
+done
+tap "Verzichten"; shot 11_handeln 2
+tap "Kaufen"; shot 12_gekauft 2
+tap "Zug beenden"; shot 13_zug_beendet 6
+tap "Menü"; shot 14_menue 1
+tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
+
+# Mehrere Spieler an einem Tablet
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo hotseat; shot 16_weitergeben 5
+tap "Meine Karten"; shot 17_hotseat_spiel 2
+
+adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
+adb logcat -d | grep -i boersen | tail -100 > shots/logcat.txt || true
+ls -la shots
