@@ -85,6 +85,9 @@ public class GameEngine {
     }
 
     public final List<Debt> debts = new ArrayList<>();
+    /** Verlauf für die Auswertung: nach jeder ausgespielten Karte je Spieler {Geld, Vermögen, Aktien x4}. */
+    private final List<int[][]> history = new ArrayList<>();
+    private final List<int[]> priceHistory = new ArrayList<>();
     private Card pendingRisk = null;
     public int tradesThisTurn = 0;
     public int boughtThisTurn = 0;
@@ -123,6 +126,7 @@ public class GameEngine {
         }
         buildAndDeal();
         current = rnd.nextInt(players.size());
+        recordHistory();
         addLog("Spiel gestartet. " + players.size() + " Spieler, Ende nach " + cfg.cardLimit + " ausgespielten Karten.");
         setEvent("start", "Los geht's!", players.get(current).name + " beginnt.", -1, new ArrayList<String>());
         startTurn();
@@ -141,7 +145,9 @@ public class GameEngine {
         }
         deck.addAll(normal);
         if (cfg.useRisiko) {
-            double r = cfg.riskLevel <= 0 ? 0.08 : (cfg.riskLevel == 1 ? 0.15 : 0.25);
+            // Anteil r der Risikokarten im Nachziehstapel: Pro Zug mit Ziehen kommen im Mittel r/(1-r) Risikokarten
+            // auf eine ausgespielte Handkarte – das ergibt den gewählten Anteil an den ausgespielten Karten.
+            double r = cfg.riskPct / 100.0;
             int riskCount = (int) Math.round(normal.size() * r / (1 - r));
             for (int i = 0; i < riskCount; i++) deck.add(randomRiskCard());
         }
@@ -177,9 +183,12 @@ public class GameEngine {
             case Card.WAHL:
                 return new Card(id, Card.WAHL, -1, -1, pick(new int[]{50, 60, 100, -50, -60, -100}), 0);
             case Card.DOPPEL:
-                return new Card(id, rnd.nextBoolean() ? Card.DOPPEL : Card.HALB, -1, -1, 0, 0);
-            default:
-                return new Card(id, Card.TREND, rnd.nextInt(4), -1, pick(new int[]{40, 50, 60}), pick(new int[]{10, 20, 30}));
+                return new Card(id, rnd.nextBoolean() ? Card.DOPPEL : Card.HALB, rnd.nextInt(4), -1, 0, 0);
+            default: {
+                int[][] variants = {{100, 10}, {60, 30}, {40, 20}, {-50, 20}, {-30, 30}};
+                int[] v = variants[rnd.nextInt(variants.length)];
+                return new Card(id, Card.TREND, rnd.nextInt(4), -1, v[0], v[1]);
+            }
         }
     }
 
@@ -271,6 +280,7 @@ public class GameEngine {
         rememberPrices();
         applyRisk(card);
         played++;
+        recordHistory();
         checkReveal();
         setEvent("risk", "Risikokarte: " + card.title(names), card.text(names), card.c, endLines());
         if (checkEnd()) return;
@@ -305,7 +315,7 @@ public class GameEngine {
         for (Card c : p.hand) if (c.id == cardId) card = c;
         if (card == null) throw new RuleException("Diese Karte hast du nicht.");
         if (card.needsTarget() && (target < 0 || target > 3)) throw new RuleException("Bitte eine Firma wählen.");
-        if (Card.KURS.equals(card.type) && target == card.c) throw new RuleException("Die Gegenbewegung muss eine andere Firma treffen.");
+        if (card.needsOtherTarget() && target == card.c) throw new RuleException("Die Gegenbewegung muss eine andere Firma treffen.");
         if (card.needsSplit()) checkSplit(card, split);
         p.hand.remove(card);
         beginLines();
@@ -315,6 +325,7 @@ public class GameEngine {
         rememberPrices();
         applyNormal(card, target, split);
         played++;
+        recordHistory();
         checkReveal();
         setEvent("play", p.name + " spielt eine Karte", what, card.needsTarget() ? target : card.c, endLines());
         if (checkEnd()) return;
@@ -345,8 +356,8 @@ public class GameEngine {
         switch (card.type) {
             case Card.WAHL: return names[target] + " " + Card.signed(card.a);
             case Card.KURS: return names[card.c] + " " + Card.signed(card.a) + ", " + names[target] + " " + Card.signed(card.counter());
-            case Card.DOPPEL: return names[target] + " verdoppelt";
-            case Card.HALB: return names[target] + " halbiert";
+            case Card.DOPPEL: return names[card.c] + " verdoppelt, " + names[target] + " halbiert";
+            case Card.HALB: return names[card.c] + " halbiert, " + names[target] + " verdoppelt";
             default: return card.text(names);
         }
     }
@@ -464,11 +475,17 @@ public class GameEngine {
                 if (target >= 0 && target != card.c) setPrice(target, prices[target] + card.counter());
                 break;
             case Card.WAHL: setPrice(target, prices[target] + card.a); break;
-            case Card.DOPPEL: setPrice(target, prices[target] * 2); break;
-            case Card.HALB: setPrice(target, half(prices[target])); break;
+            case Card.DOPPEL:
+                setPrice(card.c, prices[card.c] * 2);
+                if (target >= 0 && target != card.c) setPrice(target, half(prices[target]));
+                break;
+            case Card.HALB:
+                setPrice(card.c, half(prices[card.c]));
+                if (target >= 0 && target != card.c) setPrice(target, prices[target] * 2);
+                break;
             case Card.TREND:
                 setPrice(card.c, prices[card.c] + card.a);
-                for (int i = 0; i < 4; i++) if (i != card.c) setPrice(i, prices[i] - card.b);
+                for (int i = 0; i < 4; i++) if (i != card.c) setPrice(i, prices[i] + card.counter());
                 break;
             default: break;
         }
@@ -548,6 +565,16 @@ public class GameEngine {
             bank[c] += back;
             addPrivate(p.id, "    " + p.name + " zahlt " + (affordable * amount) + " und gibt " + back + " Aktien zurück (" + why + ")");
         }
+    }
+
+    private void recordHistory() {
+        int[][] row = new int[players.size()][];
+        for (int i = 0; i < players.size(); i++) {
+            Player p = players.get(i);
+            row[i] = new int[]{p.cash, p.wealth(prices), p.shares[0], p.shares[1], p.shares[2], p.shares[3]};
+        }
+        history.add(row);
+        priceHistory.add(prices.clone());
     }
 
     private int otherValue(Player p, int c) {
@@ -794,6 +821,25 @@ public class GameEngine {
         int max = over ? vis.size() : 60;
         for (int i = Math.max(0, vis.size() - max); i < vis.size(); i++) lg.put(vis.get(i));
         v.put("log", lg);
+        if (over) {
+            // Verlauf erst am Spielende (sonst würde er geheime Bestände verraten)
+            JSONArray hist = new JSONArray();
+            for (int k = 0; k < history.size(); k++) {
+                JSONObject h = new JSONObject();
+                JSONArray pl = new JSONArray();
+                for (int[] r : history.get(k)) {
+                    JSONArray x = new JSONArray();
+                    for (int val : r) x.put(val);
+                    pl.put(x);
+                }
+                h.put("p", pl);
+                JSONArray pz = new JSONArray();
+                for (int val : priceHistory.get(k)) pz.put(val);
+                h.put("prices", pz);
+                hist.put(h);
+            }
+            v.put("history", hist);
+        }
         JSONObject ev = new JSONObject();
         ev.put("seq", eventSeq);
         ev.put("kind", eventKind);

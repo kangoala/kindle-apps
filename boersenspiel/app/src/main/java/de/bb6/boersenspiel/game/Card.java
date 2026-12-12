@@ -9,9 +9,9 @@ public class Card {
     // Normale Karten (vom Spieler ausgespielt)
     public static final String KURS = "KURS";     // feste Firma c +/- a, Gegenbewegung b auf eine frei wählbare andere Firma
     public static final String WAHL = "WAHL";     // Firma frei wählbar, Kurs +/- a
-    public static final String DOPPEL = "DOPPEL"; // Firma frei wählbar, Kurs verdoppeln
-    public static final String HALB = "HALB";     // Firma frei wählbar, Kurs halbieren
-    public static final String TREND = "TREND";   // Firma c steigt um a, alle anderen fallen um b
+    public static final String DOPPEL = "DOPPEL"; // Firma c verdoppeln, eine frei wählbare andere halbieren
+    public static final String HALB = "HALB";     // Firma c halbieren, eine frei wählbare andere verdoppeln
+    public static final String TREND = "TREND";   // Firma c +/- a, alle anderen entgegengesetzt um b
 
     // Risikokarten (werden sofort beim Ziehen ausgespielt)
     public static final String R_ALLE = "R_ALLE";     // alle Kurse +/- a
@@ -56,7 +56,7 @@ public class Card {
             case WAHL: return a >= 0 ? "Freie Wahl: steigt" : "Freie Wahl: fällt";
             case DOPPEL: return "Verdoppeln";
             case HALB: return "Halbieren";
-            case TREND: return "Trendwende";
+            case TREND: return a >= 0 ? "Trend: steigt" : "Trend: fällt";
             case R_ALLE: return a >= 0 ? "Börsenboom" : "Börsenpanik";
             case R_EINE: return a >= 0 ? "Rekordgewinn" : "Gewinnwarnung";
             case R_HALB: return "Skandal";
@@ -71,9 +71,9 @@ public class Card {
         switch (type) {
             case KURS: return names[c] + " " + signed(a) + ", eine andere Firma deiner Wahl " + signed(counter());
             case WAHL: return "Eine Firma deiner Wahl " + signed(a);
-            case DOPPEL: return "Kurs einer Firma deiner Wahl verdoppeln";
-            case HALB: return "Kurs einer Firma deiner Wahl halbieren";
-            case TREND: return names[c] + " " + signed(a) + ", alle anderen " + signed(-b);
+            case DOPPEL: return names[c] + " verdoppeln, eine andere Firma deiner Wahl halbieren";
+            case HALB: return names[c] + " halbieren, eine andere Firma deiner Wahl verdoppeln";
+            case TREND: return names[c] + " " + signed(a) + ", alle anderen " + signed(counter());
             case R_ALLE: return "Alle Kurse " + signed(a);
             case R_EINE: return names[c] + " " + signed(a);
             case R_HALB: return "Kurs von " + names[c] + " wird halbiert";
@@ -84,7 +84,12 @@ public class Card {
         }
     }
 
-    /** Gegenbewegung einer Kurskarte (mit Vorzeichen). */
+    /** Kartentyp, bei dem die Gegenbewegung eine frei wählbare andere Firma trifft. */
+    public boolean needsOtherTarget() {
+        return KURS.equals(type) || DOPPEL.equals(type) || HALB.equals(type);
+    }
+
+    /** Gegenbewegung einer Kurs- oder Trendkarte (mit Vorzeichen). */
     public int counter() {
         return a >= 0 ? -b : b;
     }
@@ -104,6 +109,7 @@ public class Card {
         o.put("risk", isRisk());
         o.put("target", needsTarget());
         o.put("split", needsSplit());
+        o.put("other", needsOtherTarget());
         o.put("title", title(names));
         o.put("text", text(names));
         return o;

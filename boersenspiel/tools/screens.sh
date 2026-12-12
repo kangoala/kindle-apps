@@ -34,6 +34,10 @@ tap "Kaufen"; shot 12_gekauft 2
 tap "Zug beenden"; shot 13_zug_beendet 9
 tap "Menü"; shot 14_menue 1
 tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
+tap "Auswertung"; shot 15a_auswertung_vermoegen 2
+tap "Aktien von Anna"; shot 15b_aktien_anna 1
+tap "Aktionäre Nordöl"; shot 15c_aktionaere 1
+tap "Kurse"; shot 15d_kurse 1
 
 # Mehrere Spieler an einem Tablet
 adb shell am force-stop $PKG

@@ -444,8 +444,8 @@ public class GameScreen {
     private int cardColor(JSONObject card) {
         int c = card.optInt("c", -1);
         if (card.optBoolean("risk")) return Ui.RISK;
-        if ("KURS".equals(card.optString("type")) && c >= 0 && c < 4) return Ui.COMPANY[c];
-        if (card.optBoolean("target")) return Ui.GOLD;
+        if (c >= 0 && c < 4) return Ui.COMPANY[c];
+        if (card.optBoolean("target")) return Color.WHITE; // Wahlkarte: nur schwarzer Rahmen
         return c >= 0 && c < 4 ? Ui.COMPANY[c] : Ui.PANEL_LIGHT;
     }
 
@@ -458,7 +458,8 @@ public class GameScreen {
         box.setPadding(dp(3), dp(3), dp(3), dp(6));
         TextView head = Ui.text(a, (isNew ? "★ " : "") + card.optString("title"), 12,
                 Ui.isLight(col) ? Color.parseColor("#1A1A1A") : Color.WHITE, true);
-        head.setBackground(Ui.round(col, dp(8)));
+        if ("WAHL".equals(card.optString("type"))) head.setBackground(Ui.roundStroke(Color.WHITE, dp(8), dp(2), Color.BLACK));
+        else head.setBackground(Ui.round(col, dp(8)));
         head.setGravity(Gravity.CENTER);
         head.setPadding(dp(4), dp(6), dp(4), dp(6));
         head.setSingleLine(true);
@@ -492,7 +493,7 @@ public class GameScreen {
             case "HALB":
                 return "÷ 2";
             case "TREND":
-                return "▲ +" + a1;
+                return (a1 >= 0 ? "▲ +" : "▼ −") + Math.abs(a1);
             default:
                 return "!";
         }
@@ -578,7 +579,7 @@ public class GameScreen {
             JSONObject card = findCard(shown, selectedCard);
             if (card == null) {
                 hintLabel.setText("Wähle eine Karte zum Ausspielen aus.");
-            } else if ("KURS".equals(card.optString("type"))) {
+            } else if (card.optBoolean("other")) {
                 hintLabel.setText(preview(card, names, prices));
             } else if (card.optBoolean("target")) {
                 hintLabel.setText("Diese Karte gilt für eine Firma deiner Wahl.");
@@ -804,11 +805,12 @@ public class GameScreen {
         int c = card.optInt("c"), a1 = card.optInt("a"), b = card.optInt("b");
         if ("KURS".equals(t)) return "Vorschau: " + names[c] + " " + prices[c] + " → " + clampText(prices[c] + a1)
                 + "\nDazu bekommt eine Firma deiner Wahl " + Card_signed(counter(card)) + ".";
-        if ("TREND".equals(t)) {
-            StringBuilder s = new StringBuilder("Vorschau:\n" + names[c] + " " + prices[c] + " → " + clampText(prices[c] + a1));
-            for (int i = 0; i < 4; i++) if (i != c) s.append("\nandere −").append(b);
-            return s.toString().replaceAll("(\nandere −\\d+)+", "\nalle anderen −" + b);
-        }
+        if ("TREND".equals(t)) return "Vorschau: " + names[c] + " " + prices[c] + " → " + clampText(prices[c] + a1)
+                + "\nalle anderen " + Card_signed(counter(card));
+        if ("DOPPEL".equals(t)) return "Vorschau: " + names[c] + " " + prices[c] + " → " + clampText(prices[c] * 2)
+                + "\nDazu wird eine Firma deiner Wahl halbiert.";
+        if ("HALB".equals(t)) return "Vorschau: " + names[c] + " " + prices[c] + " → " + clampText((prices[c] / 2) / 10 * 10)
+                + "\nDazu wird eine Firma deiner Wahl verdoppelt.";
         return card.optString("text");
     }
 
@@ -820,6 +822,15 @@ public class GameScreen {
         if (v > 250) return "250 (+" + (v - 250) + " Ausschüttung)";
         if (v < 10) return "10 (Nachschuss!)";
         return String.valueOf(v);
+    }
+
+    /** Neuer Kurs der Firma auf der Karte (Hauptbewegung). */
+    static int mainTarget(JSONObject card, int price) {
+        switch (card.optString("type")) {
+            case "DOPPEL": return price * 2;
+            case "HALB": return (price / 2) / 10 * 10;
+            default: return price + card.optInt("a");
+        }
     }
 
     static int counter(JSONObject card) {
@@ -912,17 +923,24 @@ public class GameScreen {
         TextView info = Ui.text(a, card.optString("title") + ": " + card.optString("text"), 17, Ui.TEXT, true);
         box.addView(info);
         final AlertDialog[] dlg = new AlertDialog[1];
-        boolean kurs = "KURS".equals(card.optString("type"));
+        final String type = card.optString("type");
+        boolean kurs = card.optBoolean("other");
         if (kurs) {
             int c0 = card.optInt("c");
-            box.addView(Ui.text(a, names[c0] + ":  " + prices[c0] + "  →  " + clampText(prices[c0] + card.optInt("a"))
-                    + "\nWelche andere Firma bekommt die Gegenbewegung " + Card_signed(counter(card)) + "?", 17, Ui.GOLD, true),
+            String counterText = "KURS".equals(type) ? "die Gegenbewegung " + Card_signed(counter(card))
+                    : "DOPPEL".equals(type) ? "die Gegenbewegung (halbieren)" : "die Gegenbewegung (verdoppeln)";
+            box.addView(Ui.text(a, names[c0] + ":  " + prices[c0] + "  →  " + clampText(mainTarget(card, prices[c0]))
+                    + "\nWelche andere Firma bekommt " + counterText + "?", 17, Ui.GOLD, true),
                     Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
         }
         for (int i = 0; i < 4; i++) {
             final int company = i;
             if (kurs && i == card.optInt("c")) continue;
-            int np = kurs ? prices[i] + counter(card) : previewTarget(card.optString("type"), card.optInt("a"), prices[i]);
+            int np;
+            if ("KURS".equals(type)) np = prices[i] + counter(card);
+            else if ("DOPPEL".equals(type)) np = (prices[i] / 2) / 10 * 10;
+            else if ("HALB".equals(type)) np = prices[i] * 2;
+            else np = previewTarget(type, card.optInt("a"), prices[i]);
             Button b = Ui.button(a, names[i] + ":   " + prices[i] + "  →  " + clampText(np), Ui.COMPANY[i]);
             b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             b.setOnClickListener(new View.OnClickListener() {
@@ -1335,7 +1353,7 @@ public class GameScreen {
             panel.addView(chips, Ui.margins(new LinearLayout.LayoutParams(-1, -2), dp(50), 0, 0, dp(4)));
         }
         LinearLayout btns = Ui.hbox(a);
-        Button back = Ui.button(a, "Zurück zum Start", Ui.GOLD);
+        Button back = Ui.button(a, "Zum Start", Ui.GOLD);
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1343,7 +1361,7 @@ public class GameScreen {
             }
         });
         btns.addView(back);
-        Button look = Ui.button(a, "Brett ansehen", Ui.PANEL_LIGHT);
+        Button look = Ui.button(a, "Brett", Ui.PANEL_LIGHT);
         final LinearLayout fbox = box;
         look.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1352,7 +1370,15 @@ public class GameScreen {
             }
         });
         btns.addView(look, Ui.margins(new LinearLayout.LayoutParams(-2, -2), dp(12), 0, 0, 0));
-        Button logBtn = Ui.button(a, "Ganzes Protokoll", Ui.PANEL_LIGHT);
+        Button chartBtn = Ui.button(a, "📈 Auswertung", Ui.UP);
+        chartBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCharts();
+            }
+        });
+        btns.addView(chartBtn, Ui.margins(new LinearLayout.LayoutParams(-2, -2), dp(12), 0, 0, 0));
+        Button logBtn = Ui.button(a, "Protokoll", Ui.PANEL_LIGHT);
         logBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1367,10 +1393,134 @@ public class GameScreen {
         root.addView(box, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    private static final int[] PLAYER_COLORS = {
+            Color.parseColor("#FFFFFF"), Color.parseColor("#FF6FB5"), Color.parseColor("#4DD9E8"),
+            Color.parseColor("#FF9F40"), Color.parseColor("#B388FF"), Color.parseColor("#C6FF00")};
+
+    /** Grafische Auswertung am Spielende. */
+    private void showCharts() {
+        final JSONArray hist = view.optJSONArray("history");
+        if (hist == null || hist.length() == 0) return;
+        final String[] names = names();
+        final JSONArray ps = view.optJSONArray("players");
+        final int np = ps.length();
+        final int steps = hist.length();
+
+        final LinearLayout box = Ui.vbox(a);
+        box.setBackgroundColor(Ui.BG);
+        box.setClickable(true);
+        box.setPadding(dp(10), dp(6), dp(10), dp(10));
+        LinearLayout top = Ui.hbox(a);
+        top.addView(Ui.text(a, "📈 Auswertung", 22, Ui.GOLD, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = Ui.smallButton(a, "Schließen", Ui.PANEL_LIGHT);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                root.removeView(box);
+            }
+        });
+        top.addView(close);
+        box.addView(top);
+
+        final LineChartView chart = new LineChartView(a);
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        LinearLayout sel = Ui.hbox(a);
+        hs.addView(sel);
+        box.addView(hs, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, dp(6)));
+        box.addView(chart, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Werte aus dem Verlauf: hist[k].p[spieler][feld], feld 0 = Geld, 1 = Vermögen, 2..5 = Aktien
+        final int[][][] data = new int[np][6][steps];
+        for (int k = 0; k < steps; k++) {
+            JSONArray pl = hist.optJSONObject(k).optJSONArray("p");
+            for (int i = 0; i < np; i++) {
+                JSONArray r = pl.optJSONArray(i);
+                for (int f = 0; f < 6; f++) data[i][f][k] = r.optInt(f);
+            }
+        }
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> actions = new ArrayList<>();
+        labels.add("Vermögen");
+        actions.add(new Runnable() {
+            @Override
+            public void run() {
+                List<LineChartView.Series> l = new ArrayList<>();
+                for (int i = 0; i < np; i++) l.add(new LineChartView.Series(ps.optJSONObject(i).optString("name"), PLAYER_COLORS[i % 6], data[i][1]));
+                chart.setData("Vermögen (Geld + Aktien zum jeweiligen Kurs)", " €", l);
+            }
+        });
+        labels.add("Guthaben");
+        actions.add(new Runnable() {
+            @Override
+            public void run() {
+                List<LineChartView.Series> l = new ArrayList<>();
+                for (int i = 0; i < np; i++) l.add(new LineChartView.Series(ps.optJSONObject(i).optString("name"), PLAYER_COLORS[i % 6], data[i][0]));
+                chart.setData("Guthaben (Bargeld)", " €", l);
+            }
+        });
+        for (int i = 0; i < np; i++) {
+            final int pi = i;
+            final String pn = ps.optJSONObject(i).optString("name");
+            labels.add("Aktien von " + pn);
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    List<LineChartView.Series> l = new ArrayList<>();
+                    for (int c = 0; c < 4; c++) l.add(new LineChartView.Series(names[c], Ui.COMPANY[c], data[pi][2 + c]));
+                    chart.setData("Aktienanzahl von " + pn + " je Firma", "", l);
+                }
+            });
+        }
+        for (int c = 0; c < 4; c++) {
+            final int ci = c;
+            labels.add("Aktionäre " + names[c]);
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    List<LineChartView.Series> l = new ArrayList<>();
+                    for (int i = 0; i < np; i++) l.add(new LineChartView.Series(ps.optJSONObject(i).optString("name"), PLAYER_COLORS[i % 6], data[i][2 + ci]));
+                    chart.setData("Aktienbesitz an " + names[ci] + " je Spieler", "", l);
+                }
+            });
+        }
+        labels.add("Kurse");
+        actions.add(new Runnable() {
+            @Override
+            public void run() {
+                List<LineChartView.Series> l = new ArrayList<>();
+                for (int c = 0; c < 4; c++) {
+                    int[] v = new int[steps];
+                    for (int k = 0; k < steps; k++) v[k] = hist.optJSONObject(k).optJSONArray("prices").optInt(c);
+                    l.add(new LineChartView.Series(names[c], Ui.COMPANY[c], v));
+                }
+                chart.setData("Kursverlauf", "", l);
+            }
+        });
+        final List<Button> buttons = new ArrayList<>();
+        for (int k = 0; k < labels.size(); k++) {
+            final int idx = k;
+            final Button b = Ui.smallButton(a, labels.get(k), Ui.PANEL_LIGHT);
+            b.setPadding(dp(12), dp(6), dp(12), dp(6));
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    for (Button o : buttons) o.setBackground(Ui.round(Ui.PANEL_LIGHT, dp(10)));
+                    b.setBackground(Ui.round(Ui.darker(Ui.GOLD), dp(10)));
+                    actions.get(idx).run();
+                }
+            });
+            buttons.add(b);
+            sel.addView(b, Ui.margins(new LinearLayout.LayoutParams(-2, -2), 0, 0, dp(6), 0));
+        }
+        root.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        buttons.get(0).performClick();
+    }
+
     private void showMenu() {
         List<String> items = new ArrayList<>();
         items.add("Spielregeln");
         items.add("Ganzes Protokoll");
+        if (view != null && "OVER".equals(view.optString("phase"))) items.add("Auswertung (Grafiken)");
         if (session.isHost && view != null && !"OVER".equals(view.optString("phase"))) items.add("Spiel jetzt beenden (für alle)");
         items.add("Spiel verlassen");
         final String[] arr = items.toArray(new String[0]);
@@ -1380,6 +1530,7 @@ public class GameScreen {
                 String s = arr[which];
                 if (s.startsWith("Spielregeln")) host.showRules();
                 else if (s.startsWith("Ganzes")) showFullLog();
+                else if (s.startsWith("Auswertung")) showCharts();
                 else if (s.startsWith("Spiel jetzt")) {
                     new AlertDialog.Builder(a).setMessage("Spiel für alle beenden und auswerten?")
                             .setPositiveButton("Ja, beenden", new DialogInterface.OnClickListener() {

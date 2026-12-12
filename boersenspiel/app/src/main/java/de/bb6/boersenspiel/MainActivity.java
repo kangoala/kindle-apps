@@ -325,24 +325,26 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         right.addView(Ui.text(this, "Welche Karten kommen ins Spiel?", 17, Ui.TEXT, true));
         final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt/fällt, eine Firma deiner Wahl bewegt sich entgegen)", cfg.useKurs);
         final CheckBox wahl = check(right, "Wahlkarten (Firma frei wählbar, ±50 bis ±100)", cfg.useWahl);
-        final CheckBox dop = check(right, "Verdoppeln / Halbieren", cfg.useDoppel);
-        final CheckBox trend = check(right, "Trendkarten (eine Firma steigt, alle anderen fallen)", cfg.useTrend);
+        final CheckBox dop = check(right, "Verdoppeln / Halbieren (Gegenbewegung: eine Firma deiner Wahl umgekehrt)", cfg.useDoppel);
+        final CheckBox trend = check(right, "Trendkarten (eine Firma steigt/fällt, alle anderen entgegengesetzt)", cfg.useTrend);
         final CheckBox risk = check(right, "Risikokarten (werden sofort ausgespielt)", cfg.useRisiko);
         final RadioGroup riskLevel = new RadioGroup(this);
         riskLevel.setOrientation(RadioGroup.HORIZONTAL);
-        String[] lv = {"wenige", "normal", "viele"};
-        for (int i = 0; i < 3; i++) {
+        final int[] pcts = {15, 25, 40, 60, 75};
+        int checkedId = 1001;
+        for (int i = 0; i < pcts.length; i++) {
             RadioButton rb = new RadioButton(this);
             rb.setId(1000 + i);
-            rb.setText(lv[i]);
+            if (pcts[i] == cfg.riskPct) checkedId = 1000 + i;
+            rb.setText(pcts[i] + " %");
             rb.setTextColor(Ui.TEXT);
             rb.setTextSize(16);
             rb.setButtonTintList(ColorStateList.valueOf(Ui.GOLD));
             riskLevel.addView(rb);
         }
-        riskLevel.check(1000 + cfg.riskLevel);
+        riskLevel.check(checkedId);
         LinearLayout rl = Ui.hbox(this);
-        rl.addView(Ui.text(this, "      Risikokarten: ", 15, Ui.MUTED, false));
+        rl.addView(Ui.text(this, "      Anteil an den ausgespielten Karten: ", 15, Ui.MUTED, false));
         rl.addView(riskLevel);
         right.addView(rl);
 
@@ -395,7 +397,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.useDoppel = dop.isChecked();
                 cfg.useTrend = trend.isChecked();
                 cfg.useRisiko = risk.isChecked();
-                cfg.riskLevel = Math.max(0, riskLevel.getCheckedRadioButtonId() - 1000);
+                int ri = riskLevel.getCheckedRadioButtonId() - 1000;
+                cfg.riskPct = pcts[ri >= 0 && ri < pcts.length ? ri : 1];
                 cfg.secrecy = Math.max(0, secrecy.getCheckedRadioButtonId() - 2000);
                 cfg.maxBuy = maxBuy.get();
                 cfg.forcedSale = forced.isChecked();
@@ -527,7 +530,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             if (cfg.useWahl) kinds.append("Wahl, ");
             if (cfg.useDoppel) kinds.append("Verdoppeln/Halbieren, ");
             if (cfg.useTrend) kinds.append("Trend, ");
-            if (cfg.useRisiko) kinds.append("Risiko, ");
+            if (cfg.useRisiko) kinds.append("Risiko (").append(cfg.riskPct).append(" %), ");
             String k = kinds.length() > 2 ? kinds.substring(0, kinds.length() - 2) : "";
             left.addView(Ui.text(this, "Startkapital " + Ui.money(cfg.startCash) + " · " + cfg.handSize + " Handkarten\n"
                     + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k

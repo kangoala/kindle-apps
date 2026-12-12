@@ -62,7 +62,7 @@ public class JoinBot {
                 JSONObject card = hand.getJSONObject(0);
                 act.put("a", "play");
                 act.put("card", card.getInt("id"));
-                act.put("target", "KURS".equals(card.getString("type")) ? (card.getInt("c") + 1) % 4 : 2);
+                act.put("target", card.optBoolean("other") ? (card.getInt("c") + 1) % 4 : 2);
                 s.act(act);
                 System.out.println("bot played " + card.getString("text"));
             } else if ("TRADE".equals(phase)) {

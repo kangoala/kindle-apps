@@ -16,7 +16,8 @@ public class GameConfig {
     public boolean useDoppel = true;
     public boolean useTrend = true;
     public boolean useRisiko = true;
-    public int riskLevel = 1;        // 0 = wenig, 1 = normal, 2 = viel
+    public int riskLevel = 1;        // (alt, nicht mehr benutzt)
+    public int riskPct = 25;         // Anteil Risikokarten an den ausgespielten Karten in %
     public boolean forcedSale = false; // Notverkauf: Spieler wählt, welche Aktien er verkauft
     public int maxBuy = 0;           // höchstens so viele Aktien pro Handelszug (0 = unbegrenzt)
     public int secrecy = 0;          // 0 = offen, 1 = geheim, 2 = teilweise geheim (Zwischenstand bei 25/50/75 %)
@@ -35,6 +36,7 @@ public class GameConfig {
         o.put("useTrend", useTrend);
         o.put("useRisiko", useRisiko);
         o.put("riskLevel", riskLevel);
+        o.put("riskPct", riskPct);
         o.put("secrecy", secrecy);
         o.put("forcedSale", forcedSale);
         o.put("maxBuy", maxBuy);
@@ -57,6 +59,7 @@ public class GameConfig {
         g.useTrend = o.optBoolean("useTrend", g.useTrend);
         g.useRisiko = o.optBoolean("useRisiko", g.useRisiko);
         g.riskLevel = o.optInt("riskLevel", g.riskLevel);
+        g.riskPct = o.optInt("riskPct", g.riskPct);
         g.secrecy = o.optInt("secrecy", g.secrecy);
         g.forcedSale = o.optBoolean("forcedSale", g.forcedSale);
         g.maxBuy = o.optInt("maxBuy", g.maxBuy);
@@ -75,6 +78,7 @@ public class GameConfig {
     public void sanitize() {
         if (!useKurs && !useWahl && !useDoppel && !useTrend) useKurs = true;
         if (handSize < 1) handSize = 1;
+        if (riskPct < 1 || riskPct > 90) riskPct = 25;
         if (cardLimit < 1) cardLimit = 1;
         for (int i = 0; i < 4; i++) {
             if (names[i] == null || names[i].trim().isEmpty()) names[i] = "Firma " + (i + 1);
