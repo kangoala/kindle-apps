@@ -691,6 +691,10 @@ public class GameScreen {
                 })
                 .setNegativeButton("Schließen", null)
                 .show();
+        tradeDialog.getButton(AlertDialog.BUTTON_POSITIVE).setAllCaps(false);
+        tradeDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setAllCaps(false);
+        tradeDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextSize(18);
+        tradeDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextSize(18);
     }
 
     /** Fenster zum Kaufen und Verkaufen. */
