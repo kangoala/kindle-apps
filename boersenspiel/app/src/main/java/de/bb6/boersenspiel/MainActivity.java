@@ -343,10 +343,9 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             riskLevel.addView(rb);
         }
         riskLevel.check(checkedId);
-        LinearLayout rl = Ui.hbox(this);
-        rl.addView(Ui.text(this, "      Anteil an den ausgespielten Karten: ", 15, Ui.MUTED, false));
-        rl.addView(riskLevel);
-        right.addView(rl);
+        right.addView(Ui.text(this, "      Anteil der Risikokarten an den ausgespielten Karten:", 15, Ui.MUTED, false));
+        riskLevel.setPadding(Ui.dp(this, 30), 0, 0, 0);
+        right.addView(riskLevel, new LinearLayout.LayoutParams(-1, -2));
 
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Kaufen & Bezahlen", 17, Ui.TEXT, true));
