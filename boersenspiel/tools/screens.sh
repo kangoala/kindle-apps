@@ -38,6 +38,12 @@ tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo hotseat; shot 16_weitergeben 5
 tap "Meine Karten"; shot 17_hotseat_spiel 2
+tap "Karte ziehen &"; tap "OK"; shot 18_gezogen 2
+tap "Spielkarte Kurs"; shot 19_kurskarte 1
+tap "Gegenbewegung wählen"; shot 20_gegenbewegung 2
+tap "+10"; shot 21_teilweise 1
+tap "Rest"; shot 22_verteilt 1
+tap "Karte ausspielen"; shot 23_gespielt 2
 
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 adb logcat -d | grep -i boersen | tail -100 > shots/logcat.txt || true
