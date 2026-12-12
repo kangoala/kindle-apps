@@ -339,7 +339,7 @@ public class GameScreen {
                 chip.setPadding(dp(3), 0, dp(3), 0);
                 line2.addView(chip, Ui.margins(new LinearLayout.LayoutParams(-2, -2), 0, 0, dp(3), 0));
             }
-            line2.addView(Ui.text(a, "  🂠 " + p.optInt("handCount"), 13, Ui.MUTED, false));
+            line2.addView(Ui.text(a, "  Karten: " + p.optInt("handCount"), 13, Ui.MUTED, false));
             box.addView(line2);
             playersBox.addView(box, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, 0, 0, dp(5)));
         }
@@ -412,6 +412,7 @@ public class GameScreen {
     private View cardView(JSONObject card, boolean selected, boolean isNew) {
         int col = cardColor(card);
         LinearLayout box = Ui.vbox(a);
+        box.setContentDescription("Karte " + card.optString("title"));
         box.setBackground(Ui.roundStroke(Color.parseColor("#F7F3E8"), dp(10), dp(selected ? 4 : 1),
                 selected ? Ui.GOLD : Color.parseColor("#B0B0B0")));
         box.setPadding(dp(3), dp(3), dp(3), dp(6));
@@ -846,11 +847,15 @@ public class GameScreen {
         cover.setBackgroundColor(Ui.BG);
         cover.setGravity(Gravity.CENTER);
         cover.setClickable(true);
-        cover.addView(Ui.text(a, "Tablet weitergeben", 18, Ui.MUTED, false));
+        TextView t0 = Ui.text(a, "Tablet weitergeben", 18, Ui.MUTED, false);
+        t0.setGravity(Gravity.CENTER);
+        cover.addView(t0);
         TextView t = Ui.text(a, name + " ist am Zug", 34, Ui.GOLD, true);
         t.setGravity(Gravity.CENTER);
         cover.addView(t);
-        cover.addView(Ui.text(a, "Die anderen bitte nicht auf die Karten schauen 🙂", 16, Ui.TEXT, false));
+        TextView t2 = Ui.text(a, "Die anderen bitte nicht auf die Karten schauen 🙂", 16, Ui.TEXT, false);
+        t2.setGravity(Gravity.CENTER);
+        cover.addView(t2);
         Button show = Ui.button(a, "Meine Karten zeigen", Ui.UP);
         show.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -124,26 +124,27 @@ public class BoardView extends View {
         p.setTypeface(Typeface.DEFAULT_BOLD);
         p.setTextAlign(Paint.Align.LEFT);
         float pad = dp(10);
-        float nameSize = Math.min(dp(16), h * 0.24f);
+        float nameSize = Math.min(dp(15), h * 0.22f);
         p.setTextSize(nameSize);
-        c.drawText(ellipsize(names[i], labelW - 2 * pad), left + pad, top + pad + nameSize * 0.85f, p);
-        float priceSize = Math.min(dp(28), h * 0.38f);
+        c.drawText(ellipsize(names[i], labelW - 2 * pad), left + pad, top + pad * 0.6f + nameSize, p);
+        float priceSize = Math.min(dp(26), h * 0.40f);
         p.setTextSize(priceSize);
         String price = String.valueOf(prices[i]);
-        float priceY = top + pad + nameSize + priceSize * 0.95f;
+        float priceY = top + h - pad * 0.7f;
         c.drawText(price, left + pad, priceY, p);
+        float pw = p.measureText(price);
         int delta = prices[i] - last[i];
+        float small = Math.min(dp(13), h * 0.2f);
         if (delta != 0) {
-            float pw = p.measureText(price);
-            p.setTextSize(Math.min(dp(15), h * 0.22f));
-            p.setColor(txt);
-            String d = (delta > 0 ? "▲ +" : "▼ −") + Math.abs(delta);
-            c.drawText(d, left + pad + pw + dp(8), priceY, p);
+            p.setTextSize(small);
+            String d = (delta > 0 ? "▲+" : "▼−") + Math.abs(delta);
+            c.drawText(d, left + pad + pw + dp(6), priceY, p);
         }
         p.setTypeface(Typeface.DEFAULT);
-        p.setTextSize(Math.min(dp(12), h * 0.18f));
-        p.setColor(txt);
-        c.drawText("Du: " + shares[i] + " Stk · Bank: " + bank[i], left + pad, top + h - pad * 0.7f, p);
+        p.setTextSize(small);
+        p.setTextAlign(Paint.Align.RIGHT);
+        c.drawText("Du: " + shares[i], left + labelW - pad * 0.8f, priceY, p);
+        p.setTextAlign(Paint.Align.LEFT);
 
         // Kursleiste
         float tl = left + labelW + dp(10);
