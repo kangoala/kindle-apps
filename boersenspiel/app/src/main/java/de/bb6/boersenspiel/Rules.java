@@ -14,7 +14,7 @@ final class Rules {
             + "Alle Firmen starten mit dem Kurs 100. Jeder Spieler bekommt zufällig seine Handkarten – "
             + "sie sind nur auf seinem eigenen Tablet zu sehen.\n\n"
             + "Ein Zug\n"
-            + "1. Zu Beginn deines Zuges bekommst du automatisch eine neue Karte (mit ★ NEU markiert).\n"
+            + "1. Zu Beginn deines Zuges bekommst du automatisch eine neue Karte (mit ★ und „NEU“ markiert, sie steht ganz links).\n"
             + "2. Ist diese Karte eine Risikokarte, wird sie sofort für alle ausgespielt. Danach bekommst du eine Ersatzkarte.\n"
             + "3. Dann entscheidest du dich:\n"
             + "   • Eine Karte ausspielen: Die Kurse ändern sich sofort. Danach ist der nächste Spieler dran.\n"

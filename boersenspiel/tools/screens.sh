@@ -21,7 +21,7 @@ java -cp bot:json.jar JoinBot 127.0.0.1 400 > shots/bot.log 2>&1 &
 shot 05_lobby 6
 tap "Spiel starten"; shot 06_spiel 3
 for i in 1 2 3; do
-  tap "Karte "; shot 07_karte_gewaehlt_$i 1
+  tap "Spielkarte"; shot 07_karte_gewaehlt_$i 1
   tap "Karte ausspielen"; tap "Firma wählen"; shot 08_firma_waehlen_$i 1
   tap "Chemie Union:"; shot 09_nach_zug_$i 2
   sleep 9; shot 10_bot_zug_$i 1

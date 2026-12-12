@@ -375,8 +375,14 @@ public class GameScreen {
             handRow.addView(Ui.text(a, "Keine Karten auf der Hand.", 16, Ui.MUTED, false));
             return;
         }
+        // die neu gezogene Karte zuerst zeigen
+        List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; i < hand.length(); i++) {
-            final JSONObject card = hand.optJSONObject(i);
+            JSONObject c = hand.optJSONObject(i);
+            if (c.optInt("id") == lastDrawn) cards.add(0, c);
+            else cards.add(c);
+        }
+        for (final JSONObject card : cards) {
             final int id = card.optInt("id");
             View cv = cardView(card, id == selectedCard, id == lastDrawn);
             cv.setOnClickListener(new View.OnClickListener() {
@@ -390,8 +396,8 @@ public class GameScreen {
     }
 
     private LinearLayout.LayoutParams cardParams() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(124), dp(146));
-        p.setMargins(0, dp(4), dp(8), 0);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(112), dp(146));
+        p.setMargins(0, dp(4), dp(6), 0);
         return p;
     }
 
@@ -412,11 +418,11 @@ public class GameScreen {
     private View cardView(JSONObject card, boolean selected, boolean isNew) {
         int col = cardColor(card);
         LinearLayout box = Ui.vbox(a);
-        box.setContentDescription("Karte " + card.optString("title"));
+        box.setContentDescription("Spielkarte " + card.optString("title"));
         box.setBackground(Ui.roundStroke(Color.parseColor("#F7F3E8"), dp(10), dp(selected ? 4 : 1),
                 selected ? Ui.GOLD : Color.parseColor("#B0B0B0")));
         box.setPadding(dp(3), dp(3), dp(3), dp(6));
-        TextView head = Ui.text(a, (isNew ? "★ NEU · " : "") + card.optString("title"), 13,
+        TextView head = Ui.text(a, (isNew ? "★ " : "") + card.optString("title"), 12,
                 Ui.isLight(col) ? Color.parseColor("#1A1A1A") : Color.WHITE, true);
         head.setBackground(Ui.round(col, dp(8)));
         head.setGravity(Gravity.CENTER);
@@ -431,8 +437,11 @@ public class GameScreen {
         body.setGravity(Gravity.CENTER);
         body.setPadding(dp(4), 0, dp(4), 0);
         box.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (selected) {
-            box.setTranslationY(-dp(4));
+        if (isNew) {
+            TextView badge = Ui.text(a, "NEU", 11, Color.parseColor("#1A1A1A"), true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(Ui.round(Ui.GOLD, dp(6)));
+            box.addView(badge, new LinearLayout.LayoutParams(-1, -2));
         }
         return box;
     }
