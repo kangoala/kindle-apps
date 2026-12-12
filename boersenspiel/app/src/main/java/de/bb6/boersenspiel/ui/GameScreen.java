@@ -444,6 +444,7 @@ public class GameScreen {
     private int cardColor(JSONObject card) {
         int c = card.optInt("c", -1);
         if (card.optBoolean("risk")) return Ui.RISK;
+        if ("KURS".equals(card.optString("type")) && c >= 0 && c < 4) return Ui.COMPANY[c];
         if (card.optBoolean("target")) return Ui.GOLD;
         return c >= 0 && c < 4 ? Ui.COMPANY[c] : Ui.PANEL_LIGHT;
     }

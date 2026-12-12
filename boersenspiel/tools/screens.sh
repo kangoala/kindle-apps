@@ -29,7 +29,7 @@ for i in 1 2 3; do
   sleep 9; shot 10_bot_zug_$i 1
   tap "OK"
 done
-tap "Verzichten"; shot 11_handeln 2
+tap "Verzichten &"; shot 11_handeln 2
 tap "Kaufen"; shot 12_gekauft 2
 tap "Zug beenden"; shot 13_zug_beendet 9
 tap "Menü"; shot 14_menue 1
@@ -39,7 +39,7 @@ tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo hotseat; shot 16_weitergeben 5
 tap "Meine Karten"; shot 17_hotseat_spiel 2
-tap "Verzichten"; shot 18_verzichtet 2
+tap "Verzichten &"; shot 18_verzichtet 2
 tap "Doch Karte spielen"; shot 19_zurueck 2
 tap "Karte ziehen &"; shot 20_gezogen 2
 tap "Risikokarte aufdecken"; shot 20b_risiko 2
