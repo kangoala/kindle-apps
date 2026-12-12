@@ -85,7 +85,12 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         List<String> names = new ArrayList<>();
         names.add("Anna");
         if ("hotseat".equals(mode)) names.add("Ben");
-        openLobby(new GameConfig(), names);
+        GameConfig cfg = new GameConfig();
+        if ("lobby".equals(mode)) {
+            cfg.secrecy = 2;
+            cfg.cardLimit = 12;
+        }
+        openLobby(cfg, names);
         if (session != null && "hotseat".equals(mode)) session.startGame();
     }
 
@@ -312,7 +317,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         final IntGetter limit = stepper(right, "Spielende nach … ausgespielten Karten", cfg.cardLimit, 5, 200, 5, "");
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Welche Karten kommen ins Spiel?", 17, Ui.TEXT, true));
-        final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt oder fällt)", cfg.useKurs);
+        final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt/fällt, Gegenbewegung verteilst du)", cfg.useKurs);
         final CheckBox wahl = check(right, "Wahlkarten (Firma frei wählbar, ±50 bis ±100)", cfg.useWahl);
         final CheckBox dop = check(right, "Verdoppeln / Halbieren", cfg.useDoppel);
         final CheckBox trend = check(right, "Trendkarten (eine Firma steigt, alle anderen fallen)", cfg.useTrend);
@@ -334,6 +339,24 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         rl.addView(Ui.text(this, "      Risikokarten: ", 15, Ui.MUTED, false));
         rl.addView(riskLevel);
         right.addView(rl);
+
+        right.addView(Ui.spacer(this, 10));
+        right.addView(Ui.text(this, "Aktienbestände der Mitspieler", 17, Ui.TEXT, true));
+        final RadioGroup secrecy = new RadioGroup(this);
+        String[] sv = {"Offen – alle sehen alles",
+                "Geheim – niemand sieht die Bestände der anderen (erst am Spielende)",
+                "Teilweise geheim – Zwischenstand bei 25 %, 50 % und 75 % der Karten"};
+        for (int i = 0; i < 3; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(2000 + i);
+            rb.setText(sv[i]);
+            rb.setTextColor(Ui.TEXT);
+            rb.setTextSize(16);
+            rb.setButtonTintList(ColorStateList.valueOf(Ui.GOLD));
+            secrecy.addView(rb);
+        }
+        secrecy.check(2000 + cfg.secrecy);
+        right.addView(secrecy);
 
         c.addView(Ui.spacer(this, 14));
         Button go = Ui.button(this, "Weiter: Spiel eröffnen", Ui.UP);
@@ -362,6 +385,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.useTrend = trend.isChecked();
                 cfg.useRisiko = risk.isChecked();
                 cfg.riskLevel = Math.max(0, riskLevel.getCheckedRadioButtonId() - 1000);
+                cfg.secrecy = Math.max(0, secrecy.getCheckedRadioButtonId() - 2000);
                 for (int i = 0; i < 4; i++) cfg.names[i] = firms[i].getText().toString();
                 cfg.sanitize();
                 saveConfig(cfg);
@@ -493,7 +517,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             if (cfg.useRisiko) kinds.append("Risiko, ");
             String k = kinds.length() > 2 ? kinds.substring(0, kinds.length() - 2) : "";
             left.addView(Ui.text(this, "Startkapital " + Ui.money(cfg.startCash) + " · " + cfg.handSize + " Handkarten\n"
-                    + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k + "\nFirmen: "
+                    + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k
+                    + "\nAktienbestände: " + GameConfig.secrecyText(cfg.secrecy) + "\nFirmen: "
                     + TextUtils.join(", ", cfg.names), 15, Ui.TEXT, false));
         }
 

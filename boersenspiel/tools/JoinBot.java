@@ -25,7 +25,7 @@ public class JoinBot {
             for (int i = 0; i < ps.length(); i++) if (ps.getJSONObject(i).getInt("id") == cur) hand = ps.getJSONObject(i).getJSONArray("hand");
             JSONObject act = new JSONObject();
             act.put("pid", cur);
-            if (n++ % 3 == 2 || hand == null || hand.length() == 0) {
+            if (n++ % 3 == 2) {
                 act.put("a", "skip");
                 s.act(act);
                 Thread.sleep(800);
@@ -35,13 +35,34 @@ public class JoinBot {
                 JSONObject e = new JSONObject(); e.put("pid", cur); e.put("a", "end");
                 s.act(e);
                 System.out.println("bot traded");
-            } else {
-                act.put("a", "play");
-                act.put("card", hand.getJSONObject(0).getInt("id"));
-                act.put("target", 2);
-                s.act(act);
-                System.out.println("bot played " + hand.getJSONObject(0));
+                continue;
             }
+            act.put("a", "draw");
+            s.act(act);
+            Thread.sleep(1500);
+            v = s.view();
+            ps = v.getJSONArray("players");
+            for (int i = 0; i < ps.length(); i++) if (ps.getJSONObject(i).getInt("id") == cur) hand = ps.getJSONObject(i).getJSONArray("hand");
+            JSONObject play = new JSONObject();
+            play.put("pid", cur);
+            if (hand == null || hand.length() == 0) {
+                play.put("a", "end");
+                s.act(play);
+                continue;
+            }
+            JSONObject card = hand.getJSONObject(0);
+            play.put("a", "play");
+            play.put("card", card.getInt("id"));
+            play.put("target", 2);
+            if (card.optBoolean("split")) {
+                JSONArray sp = new JSONArray();
+                int c = card.getInt("c");
+                int other = (c + 1) % 4;
+                for (int i = 0; i < 4; i++) sp.put(i == other ? Math.abs(card.getInt("a")) : 0);
+                play.put("split", sp);
+            }
+            s.act(play);
+            System.out.println("bot played " + card);
         }
         System.exit(0);
     }

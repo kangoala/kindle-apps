@@ -276,8 +276,18 @@ public class GameSession {
             try {
                 String what = a.optString("a");
                 switch (what) {
-                    case "play":
-                        engine.playCard(pid, a.optInt("card", -1), a.optInt("target", -1));
+                    case "play": {
+                        int[] split = null;
+                        JSONArray sp = a.optJSONArray("split");
+                        if (sp != null && sp.length() == 4) {
+                            split = new int[4];
+                            for (int i = 0; i < 4; i++) split[i] = sp.optInt(i);
+                        }
+                        engine.playCard(pid, a.optInt("card", -1), a.optInt("target", -1), split);
+                        break;
+                    }
+                    case "draw":
+                        engine.draw(pid);
                         break;
                     case "skip":
                         engine.skip(pid);

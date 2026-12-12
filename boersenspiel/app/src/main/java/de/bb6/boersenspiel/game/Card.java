@@ -7,7 +7,7 @@ import org.json.JSONObject;
 public class Card {
 
     // Normale Karten (vom Spieler ausgespielt)
-    public static final String KURS = "KURS";     // feste Firma, Kurs +/- a
+    public static final String KURS = "KURS";     // feste Firma c +/- a, Gegenbewegung a verteilt der Spieler auf andere Firmen
     public static final String WAHL = "WAHL";     // Firma frei wählbar, Kurs +/- a
     public static final String DOPPEL = "DOPPEL"; // Firma frei wählbar, Kurs verdoppeln
     public static final String HALB = "HALB";     // Firma frei wählbar, Kurs halbieren
@@ -41,6 +41,11 @@ public class Card {
         return type.startsWith("R_");
     }
 
+    /** Kurskarte: der Spieler verteilt die Gegenbewegung auf die anderen Firmen. */
+    public boolean needsSplit() {
+        return KURS.equals(type);
+    }
+
     public boolean needsTarget() {
         return WAHL.equals(type) || DOPPEL.equals(type) || HALB.equals(type);
     }
@@ -64,7 +69,7 @@ public class Card {
 
     public String text(String[] names) {
         switch (type) {
-            case KURS: return names[c] + " " + signed(a);
+            case KURS: return names[c] + " " + signed(a) + ", andere zusammen " + signed(-a) + " (du verteilst)";
             case WAHL: return "Eine Firma deiner Wahl " + signed(a);
             case DOPPEL: return "Kurs einer Firma deiner Wahl verdoppeln";
             case HALB: return "Kurs einer Firma deiner Wahl halbieren";
@@ -93,6 +98,7 @@ public class Card {
         o.put("b", b);
         o.put("risk", isRisk());
         o.put("target", needsTarget());
+        o.put("split", needsSplit());
         o.put("title", title(names));
         o.put("text", text(names));
         return o;

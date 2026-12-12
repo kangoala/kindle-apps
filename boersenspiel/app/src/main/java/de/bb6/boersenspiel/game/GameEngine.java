@@ -19,7 +19,8 @@ public class GameEngine {
     public static final int MAX_PRICE = 250;
     public static final int PENALTY = 20; // pro Aktie, wenn ein Kurs unter 10 fällt
 
-    public static final String PHASE_CHOOSE = "CHOOSE"; // Spieler am Zug: Karte spielen oder verzichten
+    public static final String PHASE_DECIDE = "DECIDE"; // Zugbeginn: Karte ziehen oder verzichten
+    public static final String PHASE_CHOOSE = "CHOOSE"; // Karte gezogen: jetzt eine Karte ausspielen
     public static final String PHASE_TRADE = "TRADE";   // Spieler hat verzichtet und handelt
     public static final String PHASE_OVER = "OVER";
 
@@ -65,7 +66,13 @@ public class GameEngine {
     private int nextCardId = 1;
 
     public int current = 0;
-    public String phase = PHASE_CHOOSE;
+    public String phase = PHASE_DECIDE;
+
+    // Teilweise geheimer Modus: Zwischenstände bei 25 / 50 / 75 %
+    public int revealPct = 0;
+    public int revealSeq = 0;
+    private final java.util.Map<Integer, int[]> snapShares = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Integer> snapCash = new java.util.HashMap<>();
     public int played = 0;
     public int turnNo = 0;
     public final List<String> log = new ArrayList<>();
@@ -188,30 +195,46 @@ public class GameEngine {
         return null;
     }
 
-    /** Zu Beginn jedes Zuges bekommt der Spieler eine neue Karte. Risikokarten werden sofort ausgespielt. */
+    /** Zugbeginn: Der Spieler entscheidet, ob er eine Karte zieht (und ausspielt) oder verzichtet und handelt. */
     private void startTurn() {
         if (isOver()) return;
         turnNo++;
-        phase = PHASE_CHOOSE;
+        phase = PHASE_DECIDE;
+        currentPlayer().lastDrawnId = -1;
+    }
+
+    /** Spieler zieht eine Karte. Risikokarten werden sofort ausgespielt, danach gibt es eine Ersatzkarte. */
+    public void draw(int playerId) throws RuleException {
+        requireTurn(playerId);
+        if (!PHASE_DECIDE.equals(phase)) throw new RuleException("Du hast dich in diesem Zug schon entschieden.");
         Player p = currentPlayer();
+        phase = PHASE_CHOOSE;
         p.lastDrawnId = -1;
+        boolean gotRisk = false;
         while (!deck.isEmpty()) {
             Card card = deck.remove(0);
             if (card.isRisk()) {
+                gotRisk = true;
                 beginLines();
                 addLog("RISIKO für " + p.name + ": " + card.title(names) + " – " + card.text(names));
                 rememberPrices();
                 applyRisk(card);
                 played++;
+                checkReveal();
                 setEvent("risk", "Risikokarte: " + card.title(names), card.text(names), card.c, endLines());
                 if (checkEnd()) return;
-                // danach erhält der Spieler eine Ersatzkarte
             } else {
                 p.hand.add(card);
                 p.lastDrawnId = card.id;
                 break;
             }
         }
+        if (p.lastDrawnId < 0 && !gotRisk) {
+            beginLines();
+            addLog("Der Kartenstapel ist leer – " + p.name + " bekommt keine neue Karte.");
+            setEvent("info", "Stapel leer", "Keine neue Karte mehr", -1, endLines());
+        }
+        if (p.hand.isEmpty() && checkEnd()) return;
     }
 
     private void nextTurn() {
@@ -225,24 +248,52 @@ public class GameEngine {
     }
 
     public void playCard(int playerId, int cardId, int target) throws RuleException {
+        playCard(playerId, cardId, target, null);
+    }
+
+    /** split: Gegenbewegung je Firma (nur bei Kurskarten), Beträge ohne Vorzeichen. */
+    public void playCard(int playerId, int cardId, int target, int[] split) throws RuleException {
         requireTurn(playerId);
+        if (PHASE_DECIDE.equals(phase)) throw new RuleException("Ziehe zuerst eine Karte – oder verzichte.");
         if (!PHASE_CHOOSE.equals(phase)) throw new RuleException("Du hast in diesem Zug schon auf das Ausspielen verzichtet.");
         Player p = currentPlayer();
         Card card = null;
         for (Card c : p.hand) if (c.id == cardId) card = c;
         if (card == null) throw new RuleException("Diese Karte hast du nicht.");
         if (card.needsTarget() && (target < 0 || target > 3)) throw new RuleException("Bitte eine Firma wählen.");
+        if (card.needsSplit()) checkSplit(card, split);
         p.hand.remove(card);
         beginLines();
         String what = card.title(names) + ": " + (card.needsTarget()
-                ? describeTarget(card, target) : card.text(names));
+                ? describeTarget(card, target) : card.needsSplit() ? describeSplit(card, split) : card.text(names));
         addLog(p.name + " spielt " + what);
         rememberPrices();
-        applyNormal(card, target);
+        applyNormal(card, target, split);
         played++;
+        checkReveal();
         setEvent("play", p.name + " spielt eine Karte", what, card.needsTarget() ? target : card.c, endLines());
         if (checkEnd()) return;
         nextTurn();
+    }
+
+    private void checkSplit(Card card, int[] split) throws RuleException {
+        if (split == null || split.length != 4) throw new RuleException("Bitte die Gegenbewegung auf die anderen Firmen verteilen.");
+        int sum = 0;
+        for (int i = 0; i < 4; i++) {
+            if (split[i] < 0 || split[i] % 10 != 0) throw new RuleException("Ungültige Verteilung.");
+            if (i == card.c && split[i] != 0) throw new RuleException("Die Gegenbewegung gilt nur für die anderen Firmen.");
+            sum += split[i];
+        }
+        if (sum != Math.abs(card.a)) throw new RuleException("Bitte genau " + Math.abs(card.a) + " Punkte Gegenbewegung verteilen.");
+    }
+
+    private String describeSplit(Card card, int[] split) {
+        StringBuilder b = new StringBuilder(names[card.c] + " " + Card.signed(card.a));
+        int sign = card.a >= 0 ? -1 : 1;
+        for (int i = 0; i < 4; i++) {
+            if (i != card.c && split[i] > 0) b.append(", ").append(names[i]).append(" ").append(Card.signed(sign * split[i]));
+        }
+        return b.toString();
     }
 
     private String describeTarget(Card card, int target) {
@@ -257,7 +308,8 @@ public class GameEngine {
     /** Spieler verzichtet auf das Ausspielen und darf stattdessen handeln. */
     public void skip(int playerId) throws RuleException {
         requireTurn(playerId);
-        if (!PHASE_CHOOSE.equals(phase)) throw new RuleException("Du handelst bereits.");
+        if (PHASE_CHOOSE.equals(phase)) throw new RuleException("Du hast schon eine Karte gezogen und musst jetzt eine ausspielen.");
+        if (!PHASE_DECIDE.equals(phase)) throw new RuleException("Du handelst bereits.");
         phase = PHASE_TRADE;
         beginLines();
         addLog(currentPlayer().name + " verzichtet auf eine Karte und handelt mit Aktien.");
@@ -278,7 +330,7 @@ public class GameEngine {
             p.cash -= cost;
             p.shares[company] += qty;
             bank[company] -= qty;
-            addLog(p.name + " kauft " + qty + " × " + names[company] + " zu " + price + " (= " + cost + ")");
+            addPrivate(p.id, p.name + " kauft " + qty + " × " + names[company] + " zu " + price + " (= " + cost + ")");
         } else {
             int n = -qty;
             if (p.shares[company] < n) throw new RuleException("Du hast nur " + p.shares[company] + " Aktien von " + names[company] + ".");
@@ -286,13 +338,14 @@ public class GameEngine {
             p.cash += gain;
             p.shares[company] -= n;
             bank[company] += n;
-            addLog(p.name + " verkauft " + n + " × " + names[company] + " zu " + price + " (= " + gain + ")");
+            addPrivate(p.id, p.name + " verkauft " + n + " × " + names[company] + " zu " + price + " (= " + gain + ")");
         }
     }
 
     public void endTurn(int playerId) throws RuleException {
         requireTurn(playerId);
-        if (!PHASE_TRADE.equals(phase)) throw new RuleException("Spiele eine Karte oder verzichte zuerst.");
+        boolean emptyHand = PHASE_CHOOSE.equals(phase) && currentPlayer().hand.isEmpty();
+        if (!PHASE_TRADE.equals(phase) && !emptyHand) throw new RuleException("Spiele eine Karte oder verzichte zuerst.");
         nextTurn();
     }
 
@@ -338,9 +391,13 @@ public class GameEngine {
         System.arraycopy(prices, 0, lastPrices, 0, 4);
     }
 
-    private void applyNormal(Card card, int target) {
+    private void applyNormal(Card card, int target, int[] split) {
         switch (card.type) {
-            case Card.KURS: setPrice(card.c, prices[card.c] + card.a); break;
+            case Card.KURS:
+                setPrice(card.c, prices[card.c] + card.a);
+                int sign = card.a >= 0 ? -1 : 1;
+                for (int i = 0; i < 4; i++) if (i != card.c && split[i] > 0) setPrice(i, prices[i] + sign * split[i]);
+                break;
             case Card.WAHL: setPrice(target, prices[target] + card.a); break;
             case Card.DOPPEL: setPrice(target, prices[target] * 2); break;
             case Card.HALB: setPrice(target, half(prices[target])); break;
@@ -368,7 +425,7 @@ public class GameEngine {
                     if (p.shares[card.c] > 0) {
                         int pay = p.shares[card.c] * card.a;
                         p.cash += pay;
-                        addLog("  " + p.name + " erhält " + pay + " Dividende");
+                        addPrivate(p.id, "  " + p.name + " erhält " + pay + " Dividende");
                     }
                 }
                 break;
@@ -392,7 +449,7 @@ public class GameEngine {
                 if (p.shares[c] > 0) {
                     int pay = p.shares[c] * excess;
                     p.cash += pay;
-                    addLog("    " + p.name + " erhält " + pay);
+                    addPrivate(p.id, "    " + p.name + " erhält " + pay);
                 }
             }
             np = MAX_PRICE;
@@ -412,14 +469,14 @@ public class GameEngine {
         int cost = n * amount;
         if (p.cash >= cost) {
             p.cash -= cost;
-            addLog("    " + p.name + " zahlt " + cost + " (" + why + ")");
+            addPrivate(p.id, "    " + p.name + " zahlt " + cost + " (" + why + ")");
         } else {
             int affordable = p.cash / amount;
             int back = n - affordable;
             p.cash -= affordable * amount;
             p.shares[c] = affordable;
             bank[c] += back;
-            addLog("    " + p.name + " zahlt " + (affordable * amount) + " und gibt " + back + " Aktien zurück (" + why + ")");
+            addPrivate(p.id, "    " + p.name + " zahlt " + (affordable * amount) + " und gibt " + back + " Aktien zurück (" + why + ")");
         }
     }
 
@@ -437,8 +494,40 @@ public class GameEngine {
 
     private void addLog(String s) {
         log.add(s);
-        while (log.size() > 200) log.remove(0);
+        while (log.size() > 3000) log.remove(0);
         if (pendingLines != null) pendingLines.add(s.trim());
+    }
+
+    /** Eintrag, den im geheimen Modus nur der betroffene Spieler (und am Ende alle) sieht. */
+    private void addPrivate(int owner, String s) {
+        addLog(cfg.secrecy > 0 ? "#" + owner + "#" + s : s);
+    }
+
+    /** Gibt den Text zurück, wenn dieser Eintrag für das Tablet sichtbar ist, sonst null. */
+    private String visible(String entry, String device) {
+        if (!entry.startsWith("#")) return entry;
+        int end = entry.indexOf('#', 1);
+        int owner = Integer.parseInt(entry.substring(1, end));
+        String text = entry.substring(end + 1);
+        Player p = player(owner);
+        if (isOver() || (p != null && p.device.equals(device))) return text;
+        return null;
+    }
+
+    /** Teilweise geheimer Modus: bei 25 / 50 / 75 % der Karten Zwischenstand aufdecken. */
+    private void checkReveal() {
+        if (cfg.secrecy != 2 || isOver()) return;
+        int pct = 0;
+        for (int step : new int[]{25, 50, 75}) if (played * 100 >= cfg.cardLimit * step) pct = step;
+        if (pct > revealPct) {
+            revealPct = pct;
+            revealSeq++;
+            for (Player p : players) {
+                snapShares.put(p.id, p.shares.clone());
+                snapCash.put(p.id, p.cash);
+            }
+            addLog("Zwischenstand bei " + pct + " %: Alle Aktienbestände werden aufgedeckt.");
+        }
     }
 
     private void setEvent(String kind, String title, String text, int company, List<String> lines) {
@@ -452,8 +541,13 @@ public class GameEngine {
 
     // ------------------------------------------------------------------ Ansicht für ein Tablet
 
-    /** Baut die Ansicht für ein bestimmtes Tablet. Handkarten anderer Tablets werden nicht mitgeschickt. */
+    /**
+     * Baut die Ansicht für ein bestimmtes Tablet. Handkarten anderer Tablets werden nie mitgeschickt.
+     * Im geheimen Modus auch keine Bestände/Geld anderer Spieler und keine privaten Protokollzeilen.
+     */
     public JSONObject view(String device) throws JSONException {
+        boolean over = isOver();
+        boolean secret = cfg.secrecy > 0 && !over;
         JSONObject v = new JSONObject();
         v.put("phase", phase);
         v.put("played", played);
@@ -461,6 +555,9 @@ public class GameEngine {
         v.put("deck", deck.size());
         v.put("turnNo", turnNo);
         v.put("current", currentPlayer().id);
+        v.put("secrecy", cfg.secrecy);
+        v.put("revealPct", revealPct);
+        v.put("revealSeq", revealSeq);
         JSONArray n = new JSONArray();
         JSONArray pr = new JSONArray();
         JSONArray lp = new JSONArray();
@@ -469,7 +566,7 @@ public class GameEngine {
             n.put(names[i]);
             pr.put(prices[i]);
             lp.put(lastPrices[i]);
-            bk.put(bank[i]);
+            bk.put(secret ? -1 : bank[i]);
         }
         v.put("names", n);
         v.put("prices", pr);
@@ -478,18 +575,33 @@ public class GameEngine {
         JSONArray ps = new JSONArray();
         JSONArray mine = new JSONArray();
         for (Player p : players) {
+            boolean own = p.device.equals(device);
             JSONObject o = new JSONObject();
             o.put("id", p.id);
             o.put("name", p.name);
-            o.put("cash", p.cash);
             o.put("connected", p.connected);
-            JSONArray sh = new JSONArray();
-            for (int i = 0; i < 4; i++) sh.put(p.shares[i]);
-            o.put("shares", sh);
-            o.put("wealth", p.wealth(prices));
             o.put("handCount", p.hand.size());
-            boolean own = p.device.equals(device);
             o.put("local", own);
+            JSONArray sh = new JSONArray();
+            if (!secret || own) {
+                o.put("cash", p.cash);
+                for (int i = 0; i < 4; i++) sh.put(p.shares[i]);
+                o.put("wealth", p.wealth(prices));
+                o.put("hidden", false);
+            } else if (snapShares.containsKey(p.id)) {
+                int[] ss = snapShares.get(p.id);
+                o.put("cash", snapCash.get(p.id));
+                for (int i = 0; i < 4; i++) sh.put(ss[i]);
+                o.put("wealth", -1);
+                o.put("hidden", false);
+                o.put("snapPct", revealPct);
+            } else {
+                o.put("cash", -1);
+                for (int i = 0; i < 4; i++) sh.put(-1);
+                o.put("wealth", -1);
+                o.put("hidden", true);
+            }
+            o.put("shares", sh);
             if (own) {
                 mine.put(p.id);
                 JSONArray h = new JSONArray();
@@ -501,8 +613,29 @@ public class GameEngine {
         }
         v.put("players", ps);
         v.put("mine", mine);
+        // Zwischenstand (teilweise geheim) – für die Anzeige als Tabelle
+        if (revealPct > 0) {
+            JSONArray snap = new JSONArray();
+            for (Player p : players) {
+                if (!snapShares.containsKey(p.id)) continue;
+                JSONObject o = new JSONObject();
+                o.put("name", p.name);
+                o.put("cash", snapCash.get(p.id));
+                JSONArray sh = new JSONArray();
+                for (int x : snapShares.get(p.id)) sh.put(x);
+                o.put("shares", sh);
+                snap.put(o);
+            }
+            v.put("snapshot", snap);
+        }
         JSONArray lg = new JSONArray();
-        for (int i = Math.max(0, log.size() - 40); i < log.size(); i++) lg.put(log.get(i));
+        List<String> vis = new ArrayList<>();
+        for (String e : log) {
+            String t = visible(e, device);
+            if (t != null) vis.add(t);
+        }
+        int max = over ? vis.size() : 60;
+        for (int i = Math.max(0, vis.size() - max); i < vis.size(); i++) lg.put(vis.get(i));
         v.put("log", lg);
         JSONObject ev = new JSONObject();
         ev.put("seq", eventSeq);
@@ -511,7 +644,10 @@ public class GameEngine {
         ev.put("text", eventText);
         ev.put("company", eventCompany);
         JSONArray el = new JSONArray();
-        for (String s : eventLines) el.put(s);
+        for (String e : eventLines) {
+            String t = visible(e, device);
+            if (t != null) el.put(t);
+        }
         ev.put("lines", el);
         v.put("event", ev);
         return v;

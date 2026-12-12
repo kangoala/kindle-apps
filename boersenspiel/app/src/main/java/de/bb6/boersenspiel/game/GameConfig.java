@@ -17,6 +17,7 @@ public class GameConfig {
     public boolean useTrend = true;
     public boolean useRisiko = true;
     public int riskLevel = 1;        // 0 = wenig, 1 = normal, 2 = viel
+    public int secrecy = 0;          // 0 = offen, 1 = geheim, 2 = teilweise geheim (Zwischenstand bei 25/50/75 %)
     public String[] names = {"Sohlen AG", "Nordöl", "Chemie Union", "Hansa Bank"};
 
     public JSONObject toJson() throws JSONException {
@@ -32,6 +33,7 @@ public class GameConfig {
         o.put("useTrend", useTrend);
         o.put("useRisiko", useRisiko);
         o.put("riskLevel", riskLevel);
+        o.put("secrecy", secrecy);
         JSONArray n = new JSONArray();
         for (String s : names) n.put(s);
         o.put("names", n);
@@ -51,6 +53,7 @@ public class GameConfig {
         g.useTrend = o.optBoolean("useTrend", g.useTrend);
         g.useRisiko = o.optBoolean("useRisiko", g.useRisiko);
         g.riskLevel = o.optInt("riskLevel", g.riskLevel);
+        g.secrecy = o.optInt("secrecy", g.secrecy);
         JSONArray n = o.optJSONArray("names");
         if (n != null && n.length() == 4) {
             for (int i = 0; i < 4; i++) g.names[i] = n.optString(i, g.names[i]);
@@ -59,6 +62,10 @@ public class GameConfig {
     }
 
     /** Stellt sicher, dass mindestens eine normale Kartenart gewählt ist. */
+    public static String secrecyText(int s) {
+        return s == 1 ? "geheim" : s == 2 ? "teilweise geheim (Zwischenstand bei 25 / 50 / 75 %)" : "offen";
+    }
+
     public void sanitize() {
         if (!useKurs && !useWahl && !useDoppel && !useTrend) useKurs = true;
         if (handSize < 1) handSize = 1;
