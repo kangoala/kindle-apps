@@ -289,6 +289,22 @@ public class GameSession {
                     case "draw":
                         engine.draw(pid);
                         break;
+                    case "reveal":
+                        engine.revealRisk(pid);
+                        break;
+                    case "unskip":
+                        engine.unskip(pid);
+                        break;
+                    case "giveback":
+                        engine.giveBack(pid);
+                        break;
+                    case "settle": {
+                        JSONArray sl = a.optJSONArray("sell");
+                        int[] sell = new int[4];
+                        for (int i = 0; i < 4 && sl != null; i++) sell[i] = sl.optInt(i);
+                        engine.settleDebt(pid, sell);
+                        break;
+                    }
                     case "skip":
                         engine.skip(pid);
                         break;

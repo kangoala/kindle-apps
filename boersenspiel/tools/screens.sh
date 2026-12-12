@@ -22,9 +22,10 @@ shot 05_lobby 6
 tap "Spiel starten"; shot 06_spiel 3
 for i in 1 2 3; do
   tap "Karte ziehen &"; shot 07a_gezogen_$i 2
+  tap "Risikokarte aufdecken"; sleep 1
   tap "Spielkarte"; shot 07_karte_gewaehlt_$i 1
-  tap "Karte ausspielen" ; tap "Firma wählen"; tap "Gegenbewegung wählen"; shot 08_auswahl_$i 1
-  tap "Chemie Union:"; tap "Rest"; shot 08b_verteilt_$i 1; tap "Karte ausspielen"; shot 09_nach_zug_$i 2
+  tap "Karte ausspielen" ; tap "Firma wählen"; shot 08_auswahl_$i 1
+  tap "Chemie Union:"; tap "Hansa Bank:"; shot 09_nach_zug_$i 2
   sleep 9; shot 10_bot_zug_$i 1
   tap "OK"
 done
@@ -38,12 +39,13 @@ tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo hotseat; shot 16_weitergeben 5
 tap "Meine Karten"; shot 17_hotseat_spiel 2
-tap "Karte ziehen &"; tap "OK"; shot 18_gezogen 2
-tap "Spielkarte Kurs"; shot 19_kurskarte 1
-tap "Gegenbewegung wählen"; shot 20_gegenbewegung 2
-tap "+10"; shot 21_teilweise 1
-tap "Rest"; shot 22_verteilt 1
-tap "Karte ausspielen"; shot 23_gespielt 2
+tap "Verzichten"; shot 18_verzichtet 2
+tap "Doch Karte spielen"; shot 19_zurueck 2
+tap "Karte ziehen &"; shot 20_gezogen 2
+tap "Risikokarte aufdecken"; shot 20b_risiko 2
+tap "Spielkarte Kurs"; shot 21_kurskarte 1
+tap "Firma wählen"; shot 22_gegenbewegung 2
+tap "Sohlen AG:"; tap "Hansa Bank:"; shot 23_gespielt 2
 
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 adb logcat -d | grep -i boersen | tail -100 > shots/logcat.txt || true

@@ -17,6 +17,8 @@ public class GameConfig {
     public boolean useTrend = true;
     public boolean useRisiko = true;
     public int riskLevel = 1;        // 0 = wenig, 1 = normal, 2 = viel
+    public boolean forcedSale = false; // Notverkauf: Spieler wählt, welche Aktien er verkauft
+    public int maxBuy = 0;           // höchstens so viele Aktien pro Handelszug (0 = unbegrenzt)
     public int secrecy = 0;          // 0 = offen, 1 = geheim, 2 = teilweise geheim (Zwischenstand bei 25/50/75 %)
     public String[] names = {"Sohlen AG", "Nordöl", "Chemie Union", "Hansa Bank"};
 
@@ -34,6 +36,8 @@ public class GameConfig {
         o.put("useRisiko", useRisiko);
         o.put("riskLevel", riskLevel);
         o.put("secrecy", secrecy);
+        o.put("forcedSale", forcedSale);
+        o.put("maxBuy", maxBuy);
         JSONArray n = new JSONArray();
         for (String s : names) n.put(s);
         o.put("names", n);
@@ -54,6 +58,8 @@ public class GameConfig {
         g.useRisiko = o.optBoolean("useRisiko", g.useRisiko);
         g.riskLevel = o.optInt("riskLevel", g.riskLevel);
         g.secrecy = o.optInt("secrecy", g.secrecy);
+        g.forcedSale = o.optBoolean("forcedSale", g.forcedSale);
+        g.maxBuy = o.optInt("maxBuy", g.maxBuy);
         JSONArray n = o.optJSONArray("names");
         if (n != null && n.length() == 4) {
             for (int i = 0; i < 4; i++) g.names[i] = n.optString(i, g.names[i]);

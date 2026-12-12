@@ -7,7 +7,7 @@ import org.json.JSONObject;
 public class Card {
 
     // Normale Karten (vom Spieler ausgespielt)
-    public static final String KURS = "KURS";     // feste Firma c +/- a, Gegenbewegung a verteilt der Spieler auf andere Firmen
+    public static final String KURS = "KURS";     // feste Firma c +/- a, Gegenbewegung b auf eine frei wählbare andere Firma
     public static final String WAHL = "WAHL";     // Firma frei wählbar, Kurs +/- a
     public static final String DOPPEL = "DOPPEL"; // Firma frei wählbar, Kurs verdoppeln
     public static final String HALB = "HALB";     // Firma frei wählbar, Kurs halbieren
@@ -43,11 +43,11 @@ public class Card {
 
     /** Kurskarte: der Spieler verteilt die Gegenbewegung auf die anderen Firmen. */
     public boolean needsSplit() {
-        return KURS.equals(type);
+        return false;
     }
 
     public boolean needsTarget() {
-        return WAHL.equals(type) || DOPPEL.equals(type) || HALB.equals(type);
+        return WAHL.equals(type) || DOPPEL.equals(type) || HALB.equals(type) || KURS.equals(type);
     }
 
     public String title(String[] names) {
@@ -69,7 +69,7 @@ public class Card {
 
     public String text(String[] names) {
         switch (type) {
-            case KURS: return names[c] + " " + signed(a) + ", andere zusammen " + signed(-a) + " (du verteilst)";
+            case KURS: return names[c] + " " + signed(a) + ", eine andere Firma deiner Wahl " + signed(counter());
             case WAHL: return "Eine Firma deiner Wahl " + signed(a);
             case DOPPEL: return "Kurs einer Firma deiner Wahl verdoppeln";
             case HALB: return "Kurs einer Firma deiner Wahl halbieren";
@@ -82,6 +82,11 @@ public class Card {
             case R_FUSION: return names[c] + " " + signed(a) + ", " + names[d] + " " + signed(-a);
             default: return "";
         }
+    }
+
+    /** Gegenbewegung einer Kurskarte (mit Vorzeichen). */
+    public int counter() {
+        return a >= 0 ? -b : b;
     }
 
     static String signed(int v) {

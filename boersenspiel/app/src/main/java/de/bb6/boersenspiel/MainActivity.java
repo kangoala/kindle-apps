@@ -89,6 +89,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         if ("lobby".equals(mode)) {
             cfg.secrecy = 2;
             cfg.cardLimit = 12;
+            cfg.maxBuy = 10;
+            cfg.forcedSale = true;
         }
         openLobby(cfg, names);
         if (session != null && "hotseat".equals(mode)) session.startGame();
@@ -220,10 +222,14 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
     }
 
     private IntGetter stepper(LinearLayout parent, String label, int value, final int min, final int max, final int step, final String unit) {
+        return stepper(parent, label, value, min, max, step, unit, null);
+    }
+
+    private IntGetter stepper(LinearLayout parent, String label, int value, final int min, final int max, final int step, final String unit, final String zeroText) {
         LinearLayout row = Ui.hbox(this);
         row.addView(Ui.text(this, label, 17, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
         final int[] v = {value};
-        final TextView val = Ui.text(this, value + unit, 19, Ui.GOLD, true);
+        final TextView val = Ui.text(this, value == 0 && zeroText != null ? zeroText : value + unit, 19, Ui.GOLD, true);
         val.setGravity(Gravity.CENTER);
         Button minus = Ui.smallButton(this, "−", Ui.PANEL_LIGHT);
         Button plus = Ui.smallButton(this, "+", Ui.PANEL_LIGHT);
@@ -231,14 +237,14 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             @Override
             public void onClick(View x) {
                 v[0] = Math.max(min, v[0] - step);
-                val.setText(v[0] + unit);
+                val.setText(v[0] == 0 && zeroText != null ? zeroText : v[0] + unit);
             }
         });
         plus.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View x) {
                 v[0] = Math.min(max, v[0] + step);
-                val.setText(v[0] + unit);
+                val.setText(v[0] == 0 && zeroText != null ? zeroText : v[0] + unit);
             }
         });
         row.addView(minus);
@@ -317,7 +323,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         final IntGetter limit = stepper(right, "Spielende nach … ausgespielten Karten", cfg.cardLimit, 5, 200, 5, "");
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Welche Karten kommen ins Spiel?", 17, Ui.TEXT, true));
-        final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt/fällt, Gegenbewegung verteilst du)", cfg.useKurs);
+        final CheckBox kurs = check(right, "Kurskarten (feste Firma steigt/fällt, eine Firma deiner Wahl bewegt sich entgegen)", cfg.useKurs);
         final CheckBox wahl = check(right, "Wahlkarten (Firma frei wählbar, ±50 bis ±100)", cfg.useWahl);
         final CheckBox dop = check(right, "Verdoppeln / Halbieren", cfg.useDoppel);
         final CheckBox trend = check(right, "Trendkarten (eine Firma steigt, alle anderen fallen)", cfg.useTrend);
@@ -339,6 +345,11 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         rl.addView(Ui.text(this, "      Risikokarten: ", 15, Ui.MUTED, false));
         rl.addView(riskLevel);
         right.addView(rl);
+
+        right.addView(Ui.spacer(this, 10));
+        right.addView(Ui.text(this, "Kaufen & Bezahlen", 17, Ui.TEXT, true));
+        final IntGetter maxBuy = stepper(right, "Höchstens … Aktien kaufen pro Zug", cfg.maxBuy, 0, 100, 5, " Stück", "unbegrenzt");
+        final CheckBox forced = check(right, "Notverkauf: Fällt ein Kurs unter 10 und reicht das Geld nicht, wählt der Spieler, welche anderen Aktien er verkauft", cfg.forcedSale);
 
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Aktienbestände der Mitspieler", 17, Ui.TEXT, true));
@@ -386,6 +397,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.useRisiko = risk.isChecked();
                 cfg.riskLevel = Math.max(0, riskLevel.getCheckedRadioButtonId() - 1000);
                 cfg.secrecy = Math.max(0, secrecy.getCheckedRadioButtonId() - 2000);
+                cfg.maxBuy = maxBuy.get();
+                cfg.forcedSale = forced.isChecked();
                 for (int i = 0; i < 4; i++) cfg.names[i] = firms[i].getText().toString();
                 cfg.sanitize();
                 saveConfig(cfg);
@@ -518,7 +531,9 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             String k = kinds.length() > 2 ? kinds.substring(0, kinds.length() - 2) : "";
             left.addView(Ui.text(this, "Startkapital " + Ui.money(cfg.startCash) + " · " + cfg.handSize + " Handkarten\n"
                     + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k
-                    + "\nAktienbestände: " + GameConfig.secrecyText(cfg.secrecy) + "\nFirmen: "
+                    + "\nAktienbestände: " + GameConfig.secrecyText(cfg.secrecy)
+                    + "\nKauf pro Zug: " + (cfg.maxBuy > 0 ? "höchstens " + cfg.maxBuy + " Aktien" : "unbegrenzt")
+                    + " · Notverkauf: " + (cfg.forcedSale ? "ja" : "nein") + "\nFirmen: "
                     + TextUtils.join(", ", cfg.names), 15, Ui.TEXT, false));
         }
 
