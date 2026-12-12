@@ -895,6 +895,7 @@ public class GameScreen {
         box.setGravity(Gravity.CENTER);
         box.setClickable(true);
         LinearLayout panel = Ui.panel(a);
+        panel.setLayoutParams(new FrameLayout.LayoutParams(-1, -2));
         panel.addView(Ui.text(a, "🏆 Spielende", 30, Ui.GOLD, true));
         panel.addView(Ui.text(a, "Alle Aktien werden zum Schlusskurs bewertet.", 15, Ui.MUTED, false));
         List<JSONObject> ps = new ArrayList<>();
@@ -916,8 +917,10 @@ public class GameScreen {
             TextView place = Ui.text(a, rank == 1 ? "🥇" : rank == 2 ? "🥈" : rank == 3 ? "🥉" : rank + ".", 22, Ui.TEXT, true);
             row.addView(place, new LinearLayout.LayoutParams(dp(50), -2));
             row.addView(Ui.text(a, p.optString("name"), 20, rank == 1 ? Ui.GOLD : Ui.TEXT, true), new LinearLayout.LayoutParams(dp(200), -2));
-            row.addView(Ui.text(a, "Geld " + Ui.money(cash) + "  ·  Aktien " + Ui.money(wealth - cash), 15, Ui.MUTED, false), new LinearLayout.LayoutParams(dp(300), -2));
-            row.addView(Ui.text(a, Ui.money(wealth), 20, Ui.TEXT, true));
+            row.addView(Ui.text(a, "Geld " + Ui.money(cash) + "  ·  Aktien " + Ui.money(wealth - cash), 15, Ui.MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
+            TextView total = Ui.text(a, Ui.money(wealth), 20, Ui.TEXT, true);
+            total.setGravity(Gravity.END);
+            row.addView(total, new LinearLayout.LayoutParams(dp(130), -2));
             panel.addView(row);
         }
         LinearLayout btns = Ui.hbox(a);
@@ -941,7 +944,7 @@ public class GameScreen {
         panel.addView(btns, Ui.margins(new LinearLayout.LayoutParams(-2, -2), 0, dp(16), 0, 0));
         ScrollView sv = new ScrollView(a);
         sv.addView(panel);
-        box.addView(sv, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(sv, new LinearLayout.LayoutParams(dp(760), -2));
         root.addView(box, new FrameLayout.LayoutParams(-1, -1));
     }
 
