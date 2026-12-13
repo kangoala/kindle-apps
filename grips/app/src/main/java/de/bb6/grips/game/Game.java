@@ -319,11 +319,11 @@ public class Game {
     }
 
     /**
-     * Ansicht für ein Tablet im WLAN-Spiel: ohne Fragenstapel; wer gerade antwortet,
-     * bekommt die Lösung erst nach dem Antworten bzw. Aufdecken.
+     * Ansicht für ein Tablet im WLAN-Spiel: ohne Fragenstapel; das Tablet, an dem gerade
+     * geantwortet wird, bekommt die Lösung erst nach dem Antworten bzw. Aufdecken.
      */
-    public JSONObject toJsonFor(int viewer) throws JSONException {
-        return toJson(false, viewer);
+    public JSONObject toJsonFor(boolean viewerAnswers) throws JSONException {
+        return toJson(false, viewerAnswers ? current : -1);
     }
 
     private JSONObject toJson(boolean full, int viewer) throws JSONException {

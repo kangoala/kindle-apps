@@ -55,13 +55,14 @@ public class Session {
     // ---- Mitspieler
     private Connection hostConn;
     private String hostAddress;
-    private String myName;
+    private List<String> myNames;
     private volatile String status = "";
     private volatile boolean rejected;
 
     // ---- Anzeige (bei beiden)
     private Game view;
     private int me = -1;
+    private boolean[] mine = new boolean[0];
     private boolean[] connected = new boolean[0];
     private JSONObject lobby;
 
@@ -73,7 +74,7 @@ public class Session {
 
     // ================================================================ Gastgeber
 
-    public static Session host(String myName, int goal, boolean finale, boolean choice, boolean again, long seed,
+    public static Session host(List<String> myNames, int goal, boolean finale, boolean choice, boolean again, long seed,
                                Questions bank, Set<String> seen,
                                String device, Poster poster, int port) throws IOException {
         Session s = new Session(true, device, poster);
@@ -84,8 +85,11 @@ public class Session {
         s.bank = bank;
         s.seen = seen;
         s.seed = seed;
-        s.lobbyNames.add(myName);
-        s.lobbyDevices.add(device);
+        for (String n : myNames) {
+            if (s.lobbyNames.size() >= 6) break;
+            s.lobbyNames.add(s.unique(n.trim().isEmpty() ? "Spieler" : n.trim()));
+            s.lobbyDevices.add(device);
+        }
         s.startServer(port);
         s.rebuildLobby();
         return s;
@@ -121,7 +125,11 @@ public class Session {
         public void onMessage(Connection c, JSONObject msg) {
             String t = msg.optString("t");
             if ("hello".equals(t)) {
-                hello(c, msg.optString("dev"), msg.optString("name").trim());
+                List<String> names = new ArrayList<>();
+                JSONArray na = msg.optJSONArray("names");
+                for (int i = 0; na != null && i < na.length(); i++) names.add(na.optString(i).trim());
+                if (names.isEmpty()) names.add(msg.optString("name").trim());
+                hello(c, msg.optString("dev"), names);
             } else if ("act".equals(t)) {
                 String dev = (String) c.tag;
                 if (dev == null) return;
@@ -156,7 +164,7 @@ public class Session {
         return false;
     }
 
-    private void hello(Connection c, String dev, String name) {
+    private void hello(Connection c, String dev, List<String> names) {
         synchronized (this) {
             if (dev.isEmpty() || dev.equals(myDevice)) {
                 c.send(simple("reject", "Das ist das Gastgeber-Tablet selbst."));
@@ -170,18 +178,24 @@ public class Session {
                 }
             }
             if (game == null) {
-                int idx = lobbyDevices.indexOf(dev);
-                if (idx >= 0) {
-                    lobbyDevices.remove(idx);
-                    lobbyNames.remove(idx);
+                for (int i = lobbyDevices.size() - 1; i >= 0; i--) {
+                    if (lobbyDevices.get(i).equals(dev)) {
+                        lobbyDevices.remove(i);
+                        lobbyNames.remove(i);
+                    }
                 }
-                if (lobbyNames.size() >= 6) {
-                    c.send(simple("reject", "Es können höchstens 6 Spieler mitspielen."));
+                if (lobbyNames.size() + names.size() > 6) {
+                    int free = 6 - lobbyNames.size();
+                    c.send(simple("reject", "Es können höchstens 6 Spieler mitspielen. "
+                            + (free <= 0 ? "Es ist kein Platz mehr frei." : "Von diesem Tablet können noch " + free + " mitmachen.")));
                     c.closeAfterSend();
+                    rebuildLobby();
                     return;
                 }
-                lobbyNames.add(unique(name.isEmpty() ? "Spieler" : name));
-                lobbyDevices.add(dev);
+                for (String name : names) {
+                    lobbyNames.add(unique(name.isEmpty() ? "Spieler" : name));
+                    lobbyDevices.add(dev);
+                }
                 rebuildLobby();
             } else {
                 boolean known = false;
@@ -212,6 +226,13 @@ public class Session {
         try {
             JSONObject o = new JSONObject();
             o.put("names", new JSONArray(lobbyNames));
+            JSONArray tab = new JSONArray();
+            List<String> order = new ArrayList<>();
+            for (String d : lobbyDevices) {
+                if (!order.contains(d)) order.add(d);
+                tab.put(order.indexOf(d));
+            }
+            o.put("tablet", tab);
             o.put("goal", goal);
             o.put("finale", finale);
             o.put("choice", choice);
@@ -289,11 +310,10 @@ public class Session {
                         conn[i] = devices[i].equals(myDevice);
                         for (Connection c : targets) if (devices[i].equals(c.tag) && !c.isClosed()) conn[i] = true;
                     }
-                    int hostIdx = indexOf(myDevice);
-                    setView(viewMessage(hostIdx, conn));
+                    setView(viewMessage(myDevice, conn));
                     for (Connection c : targets) {
                         if (c.tag == null) continue;
-                        c.send(viewMessage(indexOf((String) c.tag), conn));
+                        c.send(viewMessage((String) c.tag, conn));
                     }
                 } else if (lobby != null) {
                     JSONObject m = new JSONObject();
@@ -312,11 +332,14 @@ public class Session {
         return -1;
     }
 
-    private JSONObject viewMessage(int viewer, boolean[] conn) throws JSONException {
+    private JSONObject viewMessage(String dev, boolean[] conn) throws JSONException {
         JSONObject m = new JSONObject();
         m.put("t", "view");
-        m.put("game", game.toJsonFor(viewer));
-        m.put("me", viewer);
+        m.put("game", game.toJsonFor(devices[game.current].equals(dev)));
+        JSONArray own = new JSONArray();
+        for (int i = 0; i < devices.length; i++) own.put(devices[i].equals(dev));
+        m.put("mine", own);
+        m.put("me", indexOf(dev));
         JSONArray c = new JSONArray();
         for (boolean b : conn) c.put(b);
         m.put("conn", c);
@@ -326,6 +349,9 @@ public class Session {
     private synchronized void setView(JSONObject m) throws JSONException {
         view = Game.fromJson(m.getJSONObject("game"));
         me = m.getInt("me");
+        JSONArray own = m.getJSONArray("mine");
+        mine = new boolean[own.length()];
+        for (int i = 0; i < mine.length; i++) mine[i] = own.getBoolean(i);
         JSONArray c = m.getJSONArray("conn");
         connected = new boolean[c.length()];
         for (int i = 0; i < connected.length; i++) connected[i] = c.getBoolean(i);
@@ -337,10 +363,10 @@ public class Session {
 
     // ================================================================ Mitspieler
 
-    public static Session join(String address, String name, String device, Poster poster) {
+    public static Session join(String address, List<String> names, String device, Poster poster) {
         Session s = new Session(false, device, poster);
         s.hostAddress = address;
-        s.myName = name;
+        s.myNames = names;
         s.connect();
         return s;
     }
@@ -376,7 +402,8 @@ public class Session {
                     JSONObject hello = new JSONObject();
                     hello.put("t", "hello");
                     hello.put("dev", myDevice);
-                    hello.put("name", myName);
+                    hello.put("name", myNames.get(0));
+                    hello.put("names", new JSONArray(myNames));
                     c.send(hello);
                     status = "";
                     notifyChanged();
@@ -449,9 +476,31 @@ public class Session {
         return view;
     }
 
-    /** Spielernummer dieses Tablets. */
+    /** Erste Spielernummer dieses Tablets. */
     public synchronized int me() {
         return me;
+    }
+
+    /** Gehört dieser Spieler zu diesem Tablet? */
+    public synchronized boolean owns(int player) {
+        return player >= 0 && player < mine.length && mine[player];
+    }
+
+    /** Wie viele Spieler sitzen an diesem Tablet? */
+    public synchronized int ownCount() {
+        int n = 0;
+        for (boolean b : mine) if (b) n++;
+        return n;
+    }
+
+    /** Tablet-Nummer je Lobby-Eintrag (0 = Gastgeber). */
+    public synchronized List<Integer> lobbyTablets() {
+        List<Integer> r = new ArrayList<>();
+        if (lobby != null) {
+            JSONArray a = lobby.optJSONArray("tablet");
+            for (int i = 0; a != null && i < a.length(); i++) r.add(a.optInt(i));
+        }
+        return r;
     }
 
     public synchronized boolean isConnected(int player) {

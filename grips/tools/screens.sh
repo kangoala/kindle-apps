@@ -11,7 +11,7 @@ adb shell am start -n $PKG/.MainActivity; shot 01_start 6
 tap "Neues Spiel"; shot 02_vorauswahl
 tap "Mehrere Tablets"; shot 02b_vorauswahl_wlan 1; tap "An einem Tablet"
 adb shell input keyevent 4; sleep 1
-tap "WLAN-Spiel beitreten"; shot 02c_beitreten 3; adb shell input keyevent 4; sleep 1
+tap "WLAN-Spiel beitreten"; tap "2"; shot 02c_beitreten 3; adb shell input keyevent 4; sleep 1
 tap "Spielregeln"; shot 03_regeln
 adb shell input keyevent 4; sleep 1
 tap "Neues Spiel"; tap "4"; shot 04_vier_spieler 1

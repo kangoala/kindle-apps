@@ -8,7 +8,7 @@ import de.bb6.grips.game.Board;
 import de.bb6.grips.game.Game;
 import de.bb6.grips.net.Session;
 
-/** Test-Mitspieler für den Emulator-Test: tritt dem WLAN-Spiel bei und spielt selbstständig. */
+/** Test-Mitspieler (zwei Spieler an einem Tablet) für den Emulator-Test: tritt dem WLAN-Spiel bei und spielt selbstständig. */
 public class JoinBot {
     public static void main(String[] args) throws Exception {
         final String addr = args[0];
@@ -22,7 +22,7 @@ public class JoinBot {
                 ui.execute(r);
             }
         };
-        s[0] = Session.join(addr, "Robo", "bot-device", poster);
+        s[0] = Session.join(addr, java.util.Arrays.asList("Robo", "Robi"), "bot-device", poster);
         s[0].setListener(new Session.Listener() {
             public void onMessage(String t) {
                 System.out.println("MSG " + t);
@@ -34,9 +34,8 @@ public class JoinBot {
                         + (g == null ? "" : " phase=" + g.phase + " current=" + g.current + " me=" + s[0].me()
                         + " q=" + g.qText + " right=" + g.qRight + " answer=" + g.qAnswer));
                 if (g == null || g.phase == Game.OVER) return;
-                int me = s[0].me();
-                boolean chooseByMe = g.phase == Game.CHOOSE_CAT && (g.chooser >= 0 ? g.chooser : g.current) == me;
-                if (g.current != me && !chooseByMe) return;
+                                boolean chooseByMe = g.phase == Game.CHOOSE_CAT && s[0].owns(g.chooser >= 0 ? g.chooser : g.current);
+                if (!s[0].owns(g.current) && !chooseByMe) return;
                 String key = g.phase + "/" + g.current + "/" + g.turns + "/" + g.die + "/" + g.pos[g.current] + "/" + g.qRevealed;
                 if (key.equals(lastKey[0])) return;
                 lastKey[0] = key;

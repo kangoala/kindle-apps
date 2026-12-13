@@ -14,6 +14,7 @@ Eigene Umsetzung mit eigenem Namen, eigenem Spielbrett, eigener Grafik und **sel
 - Schon gestellte Fragen kommen erst wieder, wenn alle anderen des Bereichs dran waren
 - Spielstand wird automatisch gespeichert (Spiel an einem Tablet)
 - WLAN: ein Tablet ist Gastgeber (TCP-Port 47840), die anderen finden es automatisch (NSD) oder per IP-Adresse
+- Gemischt: an jedem Tablet (auch am Gastgeber) können mehrere Spieler sitzen, zusammen höchstens 6
 
 ## Fragen ändern oder ergänzen
 Alle Fragen stehen in `app/src/main/assets/fragen.txt`, eine Frage pro Zeile:
