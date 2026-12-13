@@ -14,6 +14,9 @@ Eigene Umsetzung mit eigenen Namen, eigenem Spielbrett und eigenen Grafiken.
 - Spielstand wird automatisch gespeichert („Weiterspielen“, nur Spiel an einem Tablet)
 - WLAN: ein Tablet ist Gastgeber (TCP-Port 47830), die anderen finden es automatisch (NSD) oder per IP-Adresse.
   Jedes Tablet bekommt nur die Schätze geschickt, die es sehen darf. „Neu verbinden“ nach Abbruch.
+- Gemischt: An jedem Tablet können mehrere Personen sitzen (auch im WLAN-Spiel).
+- Computer-Mitspieler (0–4, Leicht/Mittel/Schlau): merken sich, was sie gesehen haben; „Leicht“ vergisst öfter.
+  Im WLAN-Spiel rechnet der Gastgeber für die Computer.
 
 ## Bauen
 Die APK wird automatisch von GitHub Actions gebaut (`.github/workflows/wunderwald.yml`),

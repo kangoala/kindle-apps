@@ -51,6 +51,12 @@ public final class Game {
     public final int goal;            // so viele Karten zum Sieg (0 = bis alle Karten weg sind)
     public final boolean knockOut;    // Figuren nach Hause schicken
     public final boolean doublePeek;  // Pasch: beliebigen Baum ansehen
+    /** Computer-Mitspieler? */
+    public final boolean[] computer;
+    /** Stärke der Computer: 0 = leicht, 1 = mittel, 2 = schlau. */
+    public final int level;
+    /** Was jeder Spieler über die Bäume weiß (-1 = unbekannt). Nur für die Computer wichtig. */
+    public final int[][] known;
 
     // Zustand
     public final int[] pos;
@@ -67,7 +73,13 @@ public final class Game {
     public int turns;
 
     public Game(String[] names, int goal, boolean knockOut, boolean doublePeek, long seed) {
+        this(names, new boolean[names.length], 1, goal, knockOut, doublePeek, seed);
+    }
+
+    public Game(String[] names, boolean[] computer, int level, int goal, boolean knockOut, boolean doublePeek, long seed) {
         this.names = names;
+        this.computer = computer;
+        this.level = level;
         this.goal = goal;
         this.knockOut = knockOut;
         this.doublePeek = doublePeek;
@@ -80,11 +92,26 @@ public final class Game {
         List<Integer> s = new ArrayList<>();
         for (int i = 0; i < board.trees(); i++) s.add(i);
         Collections.shuffle(s, rnd);
+        known = new int[names.length][board.trees()];
+        for (int[] k : known) java.util.Arrays.fill(k, -1);
         treeSymbol = new int[board.trees()];
         for (int i = 0; i < treeSymbol.length; i++) treeSymbol[i] = s.get(i);
         for (int i = 0; i < board.trees(); i++) deck.add(i);
         Collections.shuffle(deck, rnd);
         message = names[0] + " beginnt. Bitte würfeln.";
+    }
+
+    public boolean isComputer(int p) {
+        return p >= 0 && p < computer.length && computer[p];
+    }
+
+    /** Merkt sich einen Schatz. Leichte Computer vergessen öfter. */
+    private void remember(int p, int tree) {
+        if (computer[p]) {
+            double forget = level == 0 ? 0.45 : level == 1 ? 0.15 : 0.0;
+            if (rnd.nextDouble() < forget) return;
+        }
+        known[p][tree] = treeSymbol[tree];
     }
 
     public int players() {
@@ -181,6 +208,7 @@ public final class Game {
         }
         if (phase == GUESS) {
             revealTree = tree;
+            for (int p = 0; p < players(); p++) remember(p, tree);
             int w = wanted();
             revealHit = treeSymbol[tree] == w;
             String who = names[current];
@@ -201,6 +229,7 @@ public final class Game {
     /** Geheimes Nachsehen oder Aufdecken ist fertig. */
     public void done() {
         if (phase == PEEK) {
+            remember(current, peekTree);
             peekTree = -1;
             message = "";
             nextPlayer();
@@ -249,6 +278,93 @@ public final class Game {
         message = (message.isEmpty() ? "" : message + "\n") + names[current] + " ist dran. Bitte würfeln.";
     }
 
+    // ---- Computer-Mitspieler ----
+
+    /** Führt einen Schritt für den Computer am Zug aus. Gibt false zurück, wenn nichts zu tun ist. */
+    public boolean computerStep() {
+        if (!isComputer(current) || phase == OVER) return false;
+        int[] k = known[current];
+        int w = wanted();
+        int wantedTree = -1;
+        for (int t = 0; t < k.length; t++) if (w >= 0 && k[t] == w) wantedTree = t;
+        switch (phase) {
+            case ROLL:
+                roll();
+                return true;
+            case MOVE: {
+                Set<Integer> t = targets();
+                // 1. Gesuchten Schatz kennt er und kommt ins Schloss: hin!
+                if (wantedTree >= 0 && t.contains(board.castle)) return moveTo(board.castle);
+                // 2. Unbekannten Baum erreichen: nachsehen
+                List<Integer> unknownTrees = new ArrayList<>();
+                for (int f : t) {
+                    int ti = board.treeIndex.get(f);
+                    if (ti >= 0 && k[ti] < 0) unknownTrees.add(f);
+                }
+                if (wantedTree < 0 && !unknownTrees.isEmpty()) {
+                    return moveTo(unknownTrees.get(rnd.nextInt(unknownTrees.size())));
+                }
+                // 3. Pasch: beliebigen unbekannten Baum ansehen
+                if (wantedTree < 0 && doublePeek && isDouble() && firstUnknown(k) >= 0) {
+                    usePasch();
+                    return true;
+                }
+                // 4. Sonst Richtung Schloss (Ort bekannt) bzw. Richtung unbekannter Bäume
+                int[] dist;
+                if (wantedTree >= 0 || firstUnknown(k) < 0) {
+                    dist = board.distancesTo(board.castle);
+                } else {
+                    dist = new int[board.size()];
+                    java.util.Arrays.fill(dist, Integer.MAX_VALUE);
+                    for (int ti = 0; ti < k.length; ti++) {
+                        if (k[ti] >= 0) continue;
+                        int[] d = board.distancesTo(board.treeField[ti]);
+                        for (int i = 0; i < d.length; i++) dist[i] = Math.min(dist[i], d[i]);
+                    }
+                }
+                int best = -1, bestScore = Integer.MAX_VALUE;
+                for (int f : t) {
+                    int score = dist[f] * 10;
+                    // Andere hinauswerfen ist willkommen
+                    for (int p = 0; p < players(); p++) if (p != current && pos[p] == f && knockOut) score -= 5;
+                    if (level == 0) score += rnd.nextInt(40);
+                    else score += rnd.nextInt(5);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = f;
+                    }
+                }
+                if (best < 0) return false;
+                return moveTo(best);
+            }
+            case PEEK_ANY: {
+                int u = randomUnknown(k);
+                return chooseTree(u >= 0 ? u : rnd.nextInt(board.trees()));
+            }
+            case PEEK:
+            case REVEAL:
+                done();
+                return true;
+            case GUESS: {
+                if (wantedTree >= 0) return chooseTree(wantedTree);
+                int u = randomUnknown(k);
+                return chooseTree(u >= 0 ? u : rnd.nextInt(board.trees()));
+            }
+        }
+        return false;
+    }
+
+    private int firstUnknown(int[] k) {
+        for (int t = 0; t < k.length; t++) if (k[t] < 0) return t;
+        return -1;
+    }
+
+    private int randomUnknown(int[] k) {
+        List<Integer> u = new ArrayList<>();
+        for (int t = 0; t < k.length; t++) if (k[t] < 0) u.add(t);
+        return u.isEmpty() ? -1 : u.get(rnd.nextInt(u.size()));
+    }
+
     // ---- Speichern ----
 
     public JSONObject toJson() throws JSONException {
@@ -272,6 +388,13 @@ public final class Game {
         o.put("revealHit", revealHit);
         o.put("message", message);
         o.put("turns", turns);
+        JSONArray cp = new JSONArray();
+        for (boolean b : computer) cp.put(b);
+        o.put("computer", cp);
+        o.put("level", level);
+        JSONArray kn = new JSONArray();
+        for (int[] k : known) kn.put(ints(k));
+        o.put("known", kn);
         return o;
     }
 
@@ -293,6 +416,7 @@ public final class Game {
         JSONArray d = new JSONArray();
         for (int i = 0; i < deck.size(); i++) d.put(i == 0 ? deck.get(0) : -1);
         o.put("deck", d);
+        o.remove("known"); // Gedächtnis der anderen nicht verraten
         return o;
     }
 
@@ -300,8 +424,13 @@ public final class Game {
         JSONArray n = o.getJSONArray("names");
         String[] names = new String[n.length()];
         for (int i = 0; i < names.length; i++) names[i] = n.getString(i);
-        Game g = new Game(names, o.getInt("goal"), o.getBoolean("knockOut"), o.getBoolean("doublePeek"),
-                System.nanoTime());
+        boolean[] cp = new boolean[names.length];
+        JSONArray ca = o.optJSONArray("computer");
+        for (int i = 0; ca != null && i < cp.length; i++) cp[i] = ca.getBoolean(i);
+        Game g = new Game(names, cp, o.optInt("level", 1), o.getInt("goal"), o.getBoolean("knockOut"),
+                o.getBoolean("doublePeek"), System.nanoTime());
+        JSONArray kn = o.optJSONArray("known");
+        for (int p = 0; kn != null && p < names.length; p++) read(kn.getJSONArray(p), g.known[p]);
         read(o.getJSONArray("pos"), g.pos);
         read(o.getJSONArray("treeSymbol"), g.treeSymbol);
         JSONArray w = o.getJSONArray("won");

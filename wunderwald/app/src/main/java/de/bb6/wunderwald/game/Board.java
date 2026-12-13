@@ -118,4 +118,23 @@ public final class Board {
             seen[n] = false;
         }
     }
+
+    /** Kürzeste Schrittzahl von jedem Feld zu {@code to}. */
+    public int[] distancesTo(int to) {
+        int[] d = new int[size()];
+        java.util.Arrays.fill(d, Integer.MAX_VALUE);
+        java.util.ArrayDeque<Integer> q = new java.util.ArrayDeque<>();
+        d[to] = 0;
+        q.add(to);
+        while (!q.isEmpty()) {
+            int x = q.poll();
+            for (int n : adj.get(x)) {
+                if (d[n] == Integer.MAX_VALUE) {
+                    d[n] = d[x] + 1;
+                    q.add(n);
+                }
+            }
+        }
+        return d;
+    }
 }

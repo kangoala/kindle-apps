@@ -15,6 +15,7 @@ tap "WLAN-Spiel beitreten"; shot 02c_beitreten 3; adb shell input keyevent 4; sl
 tap "Spielregeln"; shot 03_regeln
 adb shell input keyevent 4; sleep 1
 tap "Neues Spiel"; tap "4"; shot 04_vier_spieler 1
+shot 04b_computer_auswahl 1
 tap "Los geht"; shot 05_spiel 3
 tap "Würfeln"; shot 06_gewuerfelt 1
 
@@ -34,17 +35,26 @@ adb shell am start -n $PKG/.MainActivity --es demo castle; shot 20_schloss 5
 tap "Test-Zug"; shot 21_aufgedeckt 1
 tap "Weiter"; shot 22_neue_karte 1
 
-# WLAN-Spiel: Gastgeber im Emulator, Test-Mitspieler „Robo“ vom PC aus
+# Gegen Computer-Mitspieler
 adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity --es demo lobby; sleep 4
+adb shell am start -n $PKG/.MainActivity --es demo cpu; shot 25_computer 5
+for i in 1 2 3; do
+  tap "Würfeln"; tap "Test-Zug"; tap "Ansehen" && tap "Wieder verdecken"; tap "Weiter"
+  shot 26_computer_zieht_$i 2
+  shot 27_computer_$i 6
+done
+
+# WLAN-Spiel gemischt: Gastgeber im Emulator, Test-Mitspieler „Robo“ vom PC aus
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo lobby2; sleep 4
 adb forward tcp:47830 tcp:47830
 java -cp bot:json.jar JoinBot 127.0.0.1 300 > shots/bot.log 2>&1 &
 shot 30_lobby 6
 tap "Spiel starten"; shot 31_wlan_spiel 3
-for i in 1 2 3 4 5 6; do
+for i in 1 2 3 4 5 6 7 8; do
   tap "Würfeln"; shot 32_wurf_$i 1
   tap "Test-Zug"; shot 33_zug_$i 1
-  tap "Wieder verdecken"
+  tap "Ansehen" && tap "Wieder verdecken"
   tap "Weiter"
   shot 34_robo_$i 6
 done

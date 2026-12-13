@@ -61,6 +61,14 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private TextView netStatus;
     private Button reconnectBtn;
     private boolean setupNetwork;
+    private int joinPlayers = 1;
+    private int setupCpu = 0, setupLevel = 1;
+    private final Runnable computerTurn = new Runnable() {
+        @Override
+        public void run() {
+            if (session == null && game != null && "game".equals(screen) && game.computerStep()) update();
+        }
+    };
 
     private SharedPreferences prefs;
     private FrameLayout root;
@@ -78,7 +86,9 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private boolean overDismissed;
 
     // Vorauswahl
-    private int setupPlayers = 3;
+    private int setupPlayers = 2;
+    /** WLAN: Spieler an diesem Tablet. */
+    private int setupNetPlayers = 1;
     private int setupGoal = 3;
 
     @Override
@@ -116,8 +126,16 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     /** Nur für automatische Tests: öffnet direkt ein Spiel mit festen Würfeln. */
     private void startDemo(String mode) {
         demo = true;
-        if ("lobby".equals(mode)) {
-            hostGame("Anna", 3, true, true, 7);
+        if (mode.startsWith("lobby")) {
+            List<String> names = new ArrayList<>();
+            names.add("Anna");
+            if ("lobby2".equals(mode)) names.add("Ben");
+            hostGame(names, "lobby2".equals(mode) ? 1 : 0, 1, 3, true, true, 7);
+            return;
+        }
+        if ("cpu".equals(mode)) {
+            game = new Game(new String[]{"Anna", "Kobold", "Fee"}, new boolean[]{false, true, true}, 2, 3, true, true, 7);
+            showGame();
             return;
         }
         game = new Game(new String[]{"Anna", "Ben", "Clara"}, 3, true, true, 7);
@@ -313,24 +331,21 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 left.addView(Ui.spacer(MainActivity.this, 12));
                 go.setText(setupNetwork ? "Spiel im WLAN öffnen" : "Los geht’s!");
                 if (setupNetwork) {
-                    left.addView(Ui.text(MainActivity.this, "Dein Name", 18, Ui.TEXT, true));
-                    EditText e = Ui.edit(MainActivity.this, prefs.getString("netname", prefs.getString("name0", "Rot")), "Name");
-                    nameEdits.add(e);
-                    left.addView(e, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 8), 0, 0));
-                    left.addView(Ui.text(MainActivity.this, "Die anderen tippen auf ihrem Tablet auf „WLAN-Spiel beitreten“. Alle Tablets müssen im selben WLAN sein.", 14, Ui.MUTED, false),
-                            Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 8), 0, 0));
-                    return;
+                    left.addView(Ui.text(MainActivity.this, "Die anderen tippen auf ihrem Tablet auf „WLAN-Spiel beitreten“. Alle Tablets müssen im selben WLAN sein. Auf jedem Tablet können auch mehrere Personen spielen.", 14, Ui.MUTED, false),
+                            Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(MainActivity.this, 10)));
                 }
-                left.addView(Ui.text(MainActivity.this, "Wie viele spielen mit?", 18, Ui.TEXT, true));
+                final int count = setupNetwork ? setupNetPlayers : setupPlayers;
+                left.addView(Ui.text(MainActivity.this, setupNetwork ? "Wie viele spielen an DIESEM Tablet?" : "Wie viele spielen mit?", 18, Ui.TEXT, true));
                 LinearLayout row = Ui.hbox(MainActivity.this);
-                for (int n = 2; n <= 6; n++) {
+                for (int n = 1; n <= (setupNetwork ? 5 : 6); n++) {
                     final int nn = n;
                     Button b = Ui.smallButton(MainActivity.this, String.valueOf(n),
-                            n == setupPlayers ? Ui.GOLD : Ui.PANEL_LIGHT);
+                            n == count ? Ui.GOLD : Ui.PANEL_LIGHT);
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            setupPlayers = nn;
+                            if (setupNetwork) setupNetPlayers = nn;
+                            else setupPlayers = nn;
                             rebuild[0].run();
                         }
                     });
@@ -339,7 +354,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 left.addView(row);
                 left.addView(Ui.spacer(MainActivity.this, 10));
                 left.addView(Ui.text(MainActivity.this, "Namen", 18, Ui.TEXT, true));
-                for (int i = 0; i < setupPlayers; i++) {
+                for (int i = 0; i < count; i++) {
                     LinearLayout r = Ui.hbox(MainActivity.this);
                     View chip = new View(MainActivity.this);
                     chip.setBackground(Ui.roundStroke(Ui.PLAYER[i], Ui.dp(MainActivity.this, 14), Ui.dp(MainActivity.this, 2), Color.BLACK));
@@ -380,6 +395,49 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         TextView goalHint = Ui.text(this, "„alle“: Es wird gespielt, bis alle 12 Karten vergeben sind. Wer dann die meisten hat, gewinnt.", 14, Ui.MUTED, false);
         right.addView(goalHint, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 10)));
 
+        right.addView(Ui.text(this, "Computer-Mitspieler:", 18, Ui.TEXT, true));
+        final LinearLayout cpuRow = Ui.hbox(this);
+        right.addView(cpuRow);
+        final LinearLayout levelRow = Ui.hbox(this);
+        right.addView(levelRow, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 10)));
+        setupCpu = prefs.getInt("cpu", 0);
+        setupLevel = prefs.getInt("level", 1);
+        final Runnable[] cpuBuild = new Runnable[1];
+        cpuBuild[0] = new Runnable() {
+            @Override
+            public void run() {
+                cpuRow.removeAllViews();
+                levelRow.removeAllViews();
+                for (int n = 0; n <= 4; n++) {
+                    final int nn = n;
+                    Button b = Ui.smallButton(MainActivity.this, n == 0 ? "keine" : String.valueOf(n), n == setupCpu ? Ui.GOLD : Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            setupCpu = nn;
+                            cpuBuild[0].run();
+                        }
+                    });
+                    cpuRow.addView(b, Ui.margins(Ui.lp(-2, -2), 0, Ui.dp(MainActivity.this, 6), Ui.dp(MainActivity.this, 8), 0));
+                }
+                if (setupCpu == 0) return;
+                String[] lv = {"Leicht", "Mittel", "Schlau"};
+                for (int i = 0; i < 3; i++) {
+                    final int ii = i;
+                    Button b = Ui.smallButton(MainActivity.this, lv[i], i == setupLevel ? Ui.GOLD : Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            setupLevel = ii;
+                            cpuBuild[0].run();
+                        }
+                    });
+                    levelRow.addView(b, Ui.margins(Ui.lp(-2, -2), 0, Ui.dp(MainActivity.this, 6), Ui.dp(MainActivity.this, 8), 0));
+                }
+            }
+        };
+        cpuBuild[0].run();
+
         final CheckBox knock = check("Hinauswerfen: Wer auf einer fremden Figur landet, schickt sie zurück zum Start",
                 prefs.getBoolean("knock", true));
         right.addView(knock);
@@ -401,15 +459,30 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (setupNetwork) {
-                    String n = nameEdits.get(0).getText().toString().trim();
-                    if (n.isEmpty()) n = "Gastgeber";
-                    prefs.edit().putString("netname", n).putBoolean("knock", knock.isChecked())
-                            .putBoolean("pasch", pasch.isChecked()).apply();
-                    hostGame(n, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                int humans = nameEdits.size();
+                int max = 6;
+                if ((!setupNetwork && humans + setupCpu < 2) || humans + setupCpu > max) {
+                    Toast.makeText(MainActivity.this, !setupNetwork && humans + setupCpu < 2
+                            ? "Mindestens 2 Spieler – oder Computer-Mitspieler dazunehmen."
+                            : "Höchstens 6 Spieler insgesamt (Personen und Computer).", Toast.LENGTH_LONG).show();
                     return;
                 }
-                String[] names = new String[setupPlayers];
+                prefs.edit().putInt("cpu", setupCpu).putInt("level", setupLevel).apply();
+                if (setupNetwork) {
+                    List<String> mine = new ArrayList<>();
+                    SharedPreferences.Editor ed = prefs.edit();
+                    for (int i = 0; i < nameEdits.size(); i++) {
+                        String n = nameEdits.get(i).getText().toString().trim();
+                        if (n.isEmpty()) n = defaultName(i);
+                        mine.add(n);
+                        ed.putString("name" + i, n);
+                    }
+                    ed.putBoolean("knock", knock.isChecked()).putBoolean("pasch", pasch.isChecked()).apply();
+                    hostGame(mine, setupCpu, setupLevel, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                    return;
+                }
+                String[] names = new String[setupPlayers + setupCpu];
+                boolean[] cpu = new boolean[names.length];
                 SharedPreferences.Editor ed = prefs.edit();
                 for (int i = 0; i < setupPlayers; i++) {
                     String n = nameEdits.get(i).getText().toString().trim();
@@ -417,8 +490,14 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     names[i] = n;
                     ed.putString("name" + i, n);
                 }
+                for (int i = 0; i < setupCpu; i++) {
+                    String n = Session.CPU_NAMES[i];
+                    for (int j = 0; j < setupPlayers; j++) if (names[j].equalsIgnoreCase(n)) n = n + " (Computer)";
+                    names[setupPlayers + i] = n;
+                    cpu[setupPlayers + i] = true;
+                }
                 ed.putBoolean("knock", knock.isChecked()).putBoolean("pasch", pasch.isChecked()).apply();
-                game = new Game(names, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                game = new Game(names, cpu, setupLevel, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
                 overDismissed = false;
                 showGame();
             }
@@ -657,12 +736,9 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         if (myTurn()) act("tree", tree);
     }
 
-    private int me() {
-        return session != null ? session.me() : -1;
-    }
-
     private boolean myTurn() {
-        return game != null && (session == null || game.current == session.me());
+        return game != null && !game.isComputer(game.current)
+                && (session == null || session.isMine(game.current));
     }
 
     /** Führt eine Spielaktion aus – direkt oder über den WLAN-Gastgeber. */
@@ -720,7 +796,10 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         okBtn.setVisibility(mine && game.phase == Game.REVEAL ? View.VISIBLE : View.GONE);
         endBtn.setText(session != null ? (session.isHost && game.phase == Game.OVER ? "Neue Runde" : "Spiel verlassen") : game.phase == Game.OVER ? "Neues Spiel" : "Menü");
         String msg = game.message;
-        if (session != null && !mine && game.phase == Game.PEEK) {
+        if (game.isComputer(cur) && game.phase != Game.OVER) {
+            msg = msg + "\n\uD83E\uDD16 " + game.names[cur] + " (Computer) überlegt …";
+            if (game.phase == Game.PEEK) msg = game.names[cur] + " schaut heimlich unter einen Baum …";
+        } else if (session != null && !mine && game.phase == Game.PEEK) {
             msg = game.names[cur] + " schaut gerade heimlich unter einen Baum …";
         }
         messageView.setText(msg);
@@ -747,7 +826,8 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 20), Ui.dp(this, 20)), 0, 0, Ui.dp(this, 8), 0));
             StringBuilder s = new StringBuilder();
             for (int c : game.won.get(p)) s.append(Game.SYMBOL[c]);
-            String label = game.names[p] + (p == me() ? " (du)" : "")
+            String label = (game.isComputer(p) ? "\uD83E\uDD16 " : "") + game.names[p]
+                    + (session != null && session.isMine(p) ? (session.mineCount() > 1 ? " (hier)" : " (du)") : "")
                     + (session != null && !session.isConnected(p) ? " – getrennt" : "")
                     + " (" + game.won.get(p).size() + ")";
             TextView name = Ui.text(this, label, 16,
@@ -760,9 +840,15 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         board.setShowAll(game.phase == Game.OVER);
         board.invalidate();
 
-        if (game.phase == Game.PEEK && session == null) showPeek();
+        main.removeCallbacks(computerTurn);
+        if (session == null && game.isComputer(cur) && game.phase != Game.OVER) {
+            main.postDelayed(computerTurn, game.phase == Game.REVEAL ? 2600 : game.phase == Game.ROLL ? 900 : 1300);
+        }
+        if (game.phase == Game.PEEK && game.isComputer(cur)) overlay.setVisibility(View.GONE);
+        else if (game.phase == Game.PEEK && session == null) showPeek();
         else if (game.phase == Game.PEEK && mine) {
-            peekOpen = true;
+            // Sitzen mehrere an diesem Tablet, müssen die anderen erst wegsehen
+            if (session.mineCount() == 1) peekOpen = true;
             showPeek();
         }
         else if (game.phase == Game.OVER && !overDismissed) showOver();
@@ -952,16 +1038,16 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         game = null;
     }
 
-    private void hostGame(String name, int goal, boolean knock, boolean pasch, long seed) {
+    private void hostGame(List<String> names, int cpu, int level, int goal, boolean knock, boolean pasch, long seed) {
         try {
-            session = Session.host(name, goal, knock, pasch, seed, device, poster, Connection.PORT);
+            session = Session.host(names, cpu, level, goal, knock, pasch, seed, device, poster, Connection.PORT);
         } catch (IOException e) {
             Toast.makeText(this, "WLAN-Spiel konnte nicht geöffnet werden: " + e.getMessage(), Toast.LENGTH_LONG).show();
             return;
         }
         session.setListener(this);
         game = null;
-        nsd.register("Wunderwald – " + name, session.port());
+        nsd.register("Wunderwald – " + names.get(0), session.port());
         showLobby();
     }
 
@@ -1003,13 +1089,16 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         box.addView(Ui.spacer(this, 12));
         LinearLayout panel = Ui.panel(this);
         List<String> names = session.lobbyNames();
+        List<Integer> tablets = session.lobbyTablets();
         panel.addView(Ui.text(this, "Dabei sind (" + names.size() + " von höchstens 6):", 18, Ui.TEXT, true));
         for (int i = 0; i < names.size(); i++) {
             LinearLayout r = Ui.hbox(this);
             View chip = new View(this);
             chip.setBackground(Ui.roundStroke(Ui.PLAYER[i], Ui.dp(this, 12), Ui.dp(this, 2), Color.BLACK));
             r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24)), 0, 0, Ui.dp(this, 10), 0));
-            r.addView(Ui.text(this, names.get(i) + (i == 0 ? " (Gastgeber)" : ""), 18, Ui.TEXT, false));
+            int tab = i < tablets.size() ? tablets.get(i) : -1;
+            r.addView(Ui.text(this, names.get(i) + (tab == 0 ? "  · Gastgeber-Tablet" : tab > 0 ? "  · Tablet " + (tab + 1)
+                    : tab == -2 ? "  · \uD83E\uDD16 Computer" : ""), 18, Ui.TEXT, false));
             panel.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
         }
         panel.addView(Ui.text(this, session.lobbyRules(), 15, Ui.MUTED, false), Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 12), 0, 0));
@@ -1058,9 +1147,43 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "WLAN-Spiel beitreten", 30, Ui.GOLD, true));
         box.addView(Ui.spacer(this, 10));
-        box.addView(Ui.text(this, "Dein Name", 18, Ui.TEXT, true));
-        final EditText name = Ui.edit(this, prefs.getString("netname", ""), "Name");
-        box.addView(name, Ui.margins(Ui.lp(Ui.dp(this, 400), -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 16)));
+        final List<EditText> nameEdits = new ArrayList<>();
+        final LinearLayout namesBox = Ui.vbox(this);
+        box.addView(namesBox, Ui.margins(Ui.lp(Ui.dp(this, 560), -2), 0, 0, 0, Ui.dp(this, 16)));
+        final Runnable[] rebuild = new Runnable[1];
+        rebuild[0] = new Runnable() {
+            @Override
+            public void run() {
+                List<String> keep = new ArrayList<>();
+                for (EditText e : nameEdits) keep.add(e.getText().toString());
+                nameEdits.clear();
+                namesBox.removeAllViews();
+                namesBox.addView(Ui.text(MainActivity.this, "Wie viele spielen an DIESEM Tablet?", 18, Ui.TEXT, true));
+                LinearLayout row = Ui.hbox(MainActivity.this);
+                for (int n = 1; n <= 5; n++) {
+                    final int nn = n;
+                    Button b = Ui.smallButton(MainActivity.this, String.valueOf(n), n == joinPlayers ? Ui.GOLD : Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            joinPlayers = nn;
+                            rebuild[0].run();
+                        }
+                    });
+                    row.addView(b, Ui.margins(Ui.lp(Ui.dp(MainActivity.this, 56), -2), 0, Ui.dp(MainActivity.this, 6), Ui.dp(MainActivity.this, 8), 0));
+                }
+                namesBox.addView(row);
+                namesBox.addView(Ui.text(MainActivity.this, joinPlayers == 1 ? "Dein Name" : "Namen", 18, Ui.TEXT, true),
+                        Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 10), 0, 0));
+                for (int i = 0; i < joinPlayers; i++) {
+                    String def = i < keep.size() ? keep.get(i) : prefs.getString("netname" + i, "");
+                    EditText e = Ui.edit(MainActivity.this, def, "Name " + (i + 1));
+                    nameEdits.add(e);
+                    namesBox.addView(e, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 6), 0, 0));
+                }
+            }
+        };
+        rebuild[0].run();
         box.addView(Ui.text(this, "Gefundene Spiele im WLAN:", 18, Ui.TEXT, true));
         final LinearLayout found = Ui.vbox(this);
         final TextView none = Ui.text(this, "Suche läuft … (Das Gastgeber-Tablet muss „Spiel im WLAN öffnen“ gedrückt haben.)", 15, Ui.MUTED, false);
@@ -1081,7 +1204,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     return;
                 }
                 prefs.edit().putString("lastip", a).apply();
-                joinGame(a, name.getText().toString());
+                joinGame(a, nameEdits);
             }
         });
         row.addView(connect, Ui.lp(Ui.dp(this, 200), -2));
@@ -1110,7 +1233,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            joinGame(g.getValue(), name.getText().toString());
+                            joinGame(g.getValue(), nameEdits);
                         }
                     });
                     found.addView(b, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 6), 0, 0));
@@ -1119,12 +1242,17 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         });
     }
 
-    private void joinGame(String address, String name) {
-        name = name.trim();
-        if (name.isEmpty()) name = "Spieler";
-        prefs.edit().putString("netname", name).apply();
+    private void joinGame(String address, List<EditText> edits) {
+        List<String> names = new ArrayList<>();
+        SharedPreferences.Editor ed = prefs.edit();
+        for (int i = 0; i < edits.size(); i++) {
+            String n = edits.get(i).getText().toString().trim();
+            ed.putString("netname" + i, n);
+            names.add(n.isEmpty() ? "Spieler" : n);
+        }
+        ed.apply();
         nsd.stopDiscovery();
-        session = Session.join(address, name, device, poster);
+        session = Session.join(address, names, device, poster);
         session.setListener(this);
         game = null;
         showLobby();
