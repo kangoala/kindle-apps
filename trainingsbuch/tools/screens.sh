@@ -7,7 +7,6 @@ shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
 tap() { python3 trainingsbuch/tools/tap.py "$1"; }
 PKG=de.bb6.trainingsbuch
 adb install -r Trainingsbuch.apk
-adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE || true
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity; shot 01_start 5
 
@@ -32,8 +31,9 @@ adb shell input keyevent 4; sleep 1
 adb shell am start -n $PKG/.MainActivity --es demo seed; sleep 3
 tap "Meine Trainings"; shot 10_liste_beispiele 2
 adb shell input swipe 300 1500 300 100; adb shell input swipe 300 1500 300 100; sleep 1
-tap "Als Tabelle"; shot 11_tabelle_gespeichert 2
-adb shell input keyevent 4; sleep 1
+tap "Als Tabelle"; shot 11_erlaubnis_frage 2
+tap "Allow" || tap "Zulassen"; shot 11b_tabelle_gespeichert 2
+tap "OK"; sleep 1
 adb shell input keyevent 4; sleep 1
 tap "Von Hand"; shot 12_von_hand 2
 adb shell input keyevent 4; sleep 1
@@ -41,6 +41,7 @@ tap "Hilfe"; shot 13_hilfe 2
 adb shell input keyevent 4; sleep 1
 tap "Verbindungsprotokoll"; shot 14_protokoll 2
 tap "Protokoll speichern"; shot 15_protokoll_gespeichert 2
+tap "OK"; sleep 1
 adb shell ls -la /sdcard/Download/ > shots/download_ordner.txt
 adb shell cat /sdcard/Download/Trainingsbuch.csv > shots/Trainingsbuch.csv
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true

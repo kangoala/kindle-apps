@@ -422,8 +422,8 @@ public class MainActivity extends Activity implements Link.Observer {
         csv.setOnClickListener(x -> withStorage(() -> {
             try {
                 File f = Store.exportCsv(this, AutoExport.miles(this));
-                info("Gespeichert", "Die Tabelle liegt jetzt im Ordner „Download“ des Tablets:\n\n" + f.getName()
-                        + "\n\nAm PC: Tablet per USB anschließen, „Dateien übertragen“ wählen, Ordner Download öffnen.");
+                info("Gespeichert", "Die Tabelle liegt jetzt auf dem Tablet unter:\n\n" + shortPath(f)
+                        + "\n\nAm PC: Tablet per USB anschließen, „Dateien übertragen“ wählen, diesen Ordner öffnen.");
             } catch (Exception e) {
                 toast("Fehler: " + e.getMessage());
             }
@@ -595,8 +595,8 @@ public class MainActivity extends Activity implements Link.Observer {
         Button save = Ui.button(this, "Protokoll speichern", Ui.BLUE);
         save.setOnClickListener(x -> withStorage(() -> {
             try {
-                File f = Store.exportLog(link.logText());
-                info("Gespeichert", "Das Protokoll liegt im Ordner „Download“ des Tablets:\n\n" + f.getName());
+                File f = Store.exportLog(this, link.logText());
+                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + shortPath(f));
             } catch (Exception e) {
                 toast("Fehler: " + e.getMessage());
             }
@@ -654,6 +654,12 @@ public class MainActivity extends Activity implements Link.Observer {
     }
 
     // ---------- Hilfsfunktionen ----------
+
+    private static String shortPath(File f) {
+        String p = f.getAbsolutePath();
+        int i = p.indexOf("/0/");
+        return i >= 0 ? "Interner Speicher/" + p.substring(i + 3) : p;
+    }
 
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();

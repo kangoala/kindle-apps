@@ -101,12 +101,27 @@ public final class Store {
         return f;
     }
 
-    public static File exportLog(String text) throws IOException {
+    public static File exportLog(Context c, String text) throws IOException {
         String name = "Trainingsbuch-Protokoll-"
                 + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.GERMANY).format(new Date()) + ".txt";
-        File f = new File(downloads(), name);
-        write(f, text);
-        return f;
+        return writeSomewhere(c, name, text);
+    }
+
+    /** Erst in „Download“ schreiben; klappt das nicht, in den App-Ordner auf dem Speicher. */
+    private static File writeSomewhere(Context c, String name, String text) throws IOException {
+        try {
+            File f = new File(downloads(), name);
+            write(f, text);
+            return f;
+        } catch (IOException e) {
+            Link.get().log("! Download-Ordner nicht beschreibbar: " + e.getMessage());
+            File dir = c.getExternalFilesDir(null);
+            if (dir == null) throw e;
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, name);
+            write(f, text);
+            return f;
+        }
     }
 
     private static String clean(String s) {
