@@ -25,7 +25,7 @@ adb shell am start -n $PKG/.MainActivity --es demo game; shot 10_demo 5
 for i in 1 2 3 4 5 6 7 8; do
   tap "Würfeln"; shot 11_wurf_$i 1
   tap "Test-Zug"; shot 12_zug_$i 1
-  tap "Ansehen" && shot 13_geheim_$i 1 && tap "Wieder verdecken"
+  tap "=Ansehen" && shot 13_geheim_$i 1 && tap "Wieder verdecken"
   tap "Weiter"
 done
 
@@ -39,7 +39,7 @@ tap "Weiter"; shot 22_neue_karte 1
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo cpu; shot 25_computer 5
 for i in 1 2 3; do
-  tap "Würfeln"; tap "Test-Zug"; tap "Ansehen" && tap "Wieder verdecken"; tap "Weiter"
+  tap "Würfeln"; tap "Test-Zug"; tap "=Ansehen" && tap "Wieder verdecken"; tap "Weiter"
   shot 26_computer_zieht_$i 2
   shot 27_computer_$i 6
 done
@@ -54,7 +54,7 @@ tap "Spiel starten"; shot 31_wlan_spiel 3
 for i in 1 2 3 4 5 6 7 8; do
   tap "Würfeln"; shot 32_wurf_$i 1
   tap "Test-Zug"; shot 33_zug_$i 1
-  tap "Ansehen" && tap "Wieder verdecken"
+  tap "=Ansehen" && tap "Wieder verdecken"
   tap "Weiter"
   shot 34_robo_$i 6
 done
