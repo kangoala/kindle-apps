@@ -168,8 +168,10 @@ public class Engine {
         p.pos = node;
         p.steps += path.length - 1;
         setAnim(p.id, path, false);
-        StringBuilder sb = new StringBuilder(p.name + " reist " + (path.length - 1 < die ? (path.length - 1) + " von " + die : String.valueOf(die))
-                + (die == 1 ? " Feld" : " Felder") + (board.isCity(node) ? " nach " + board.name(node) : " und ist " + board.where(node)) + ".");
+        int went = path.length - 1;
+        String count = went < die ? went + (went == 1 ? " Feld" : " Felder") + " (von " + die + ")" : die + (die == 1 ? " Feld" : " Felder");
+        StringBuilder sb = new StringBuilder(p.name + " fährt " + count
+                + (board.isCity(node) ? " nach " + board.name(node) : " und ist jetzt " + board.where(node)) + ".");
         arrive(p, sb);
         boolean again = config.sixAgain && die == 6 && p.rank == 0 && !OVER.equals(phase);
         reach.clear();
@@ -288,32 +290,36 @@ public class Engine {
 
     // ================================================================ Zugweite
 
-    /** Alle Felder, auf denen die Figur mit dem Wurf landen darf (ohne auf der Strecke umzukehren). */
+    /** Alle Felder, auf denen die Figur mit dem Wurf landen darf (kein Feld zweimal im selben Zug). */
     private void computeReach(Player p) {
         reach.clear();
-        List<int[]> states = new ArrayList<>(); // Pfade
-        states.add(new int[]{p.pos});
-        for (int t = 1; t <= die; t++) {
-            List<int[]> next = new ArrayList<>();
-            java.util.HashSet<Long> seen = new java.util.HashSet<>();
-            for (int[] path : states) {
-                int v = path[path.length - 1];
-                int prev = path.length > 1 ? path[path.length - 2] : -1;
-                for (int w : board.neighbors[v]) {
-                    if (w == prev) continue;
-                    long key = (long) w * 100000L + v;
-                    if (!seen.add(key)) continue;
-                    int[] np = new int[path.length + 1];
-                    System.arraycopy(path, 0, np, 0, path.length);
-                    np[path.length] = w;
-                    if (t == die || mayStop(p, w)) {
-                        if (!reach.containsKey(w)) reach.put(w, np);
-                    }
-                    next.add(np);
+        int[] path = new int[die + 1];
+        path[0] = p.pos;
+        walk(p, path, 0, new boolean[board.nodeCount]);
+        if (reach.isEmpty()) {
+            // Sackgasse (kommt auf dieser Karte nicht vor): dann darf man umkehren
+            reach.put(p.pos, new int[]{p.pos});
+        }
+    }
+
+    private void walk(Player p, int[] path, int t, boolean[] used) {
+        int v = path[t];
+        used[v] = true;
+        for (int w : board.neighbors[v]) {
+            if (used[w]) continue;
+            path[t + 1] = w;
+            boolean last = t + 1 == die;
+            if (last || mayStop(p, w)) {
+                int[] old = reach.get(w);
+                if (old == null || old.length > t + 2) {
+                    int[] np = new int[t + 2];
+                    System.arraycopy(path, 0, np, 0, t + 2);
+                    reach.put(w, np);
                 }
             }
-            states = next;
+            if (!last) walk(p, path, t + 1, used);
         }
+        used[v] = false;
     }
 
     /** Vorzeitig anhalten darf man in einer eigenen offenen Zielstadt – und am Ende zu Hause. */
