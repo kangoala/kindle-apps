@@ -178,21 +178,35 @@ public class MainActivity extends Activity {
         }
         for (Map.Entry<String, List<GameInfo>> e : groups.entrySet()) {
             if (e.getValue().isEmpty()) continue;
-            TextView h = text(e.getKey() + "  (" + e.getValue().size() + ")", 21, GOLD, true);
-            h.setPadding(px(6), px(14), 0, px(6));
-            list.addView(h);
+            // Kategorie-Überschrift: antippen klappt sie zu bzw. auf
+            final String key = "zu_" + e.getKey();
+            boolean closed = prefs.getBoolean(key, false);
+            TextView h = text((closed ? "▶  " : "▼  ") + e.getKey() + "  (" + e.getValue().size() + ")", 21, GOLD, true);
+            h.setPadding(px(10), px(12), px(10), px(12));
+            h.setBackground(round(Color.rgb(22, 35, 62), 10));
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+            hp.setMargins(px(5), px(10), px(5), px(4));
+            h.setOnClickListener(v -> {
+                prefs.edit().putBoolean(key, !prefs.getBoolean(key, false)).apply();
+                showList();
+            });
+            list.addView(h, hp);
+            if (closed) continue;
             LinearLayout row = null;
             for (int i = 0; i < e.getValue().size(); i++) {
                 if (i % cols == 0) {
                     row = new LinearLayout(this);
-                    list.addView(row);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    list.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
                 lp.setMargins(px(5), px(5), px(5), px(5));
                 row.addView(tile(e.getValue().get(i)), lp);
             }
             for (int i = e.getValue().size() % cols; i > 0 && i < cols; i++) {
-                row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                lp.setMargins(px(5), px(5), px(5), px(5));
+                row.addView(new View(this), lp);
             }
         }
         show(list);
@@ -219,7 +233,8 @@ public class MainActivity extends Activity {
 
         TextView d = text(g.description, 15, TEXT2, false);
         d.setPadding(0, px(6), 0, px(6));
-        t.addView(d, new LinearLayout.LayoutParams(-1, 0, 1));
+        d.setMinLines(2);
+        t.addView(d, new LinearLayout.LayoutParams(-1, -2));
 
         Status s = status(g);
         TextView st = text(runs ? s.text : "⚠ Gemacht für Android " + android(g.minSdk) + " – Versuch möglich", 14, runs ? s.color : ORANGE, true);

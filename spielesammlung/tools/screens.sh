@@ -23,6 +23,10 @@ if [ "$1" != "kurz" ]; then
   tap "Nach Namen"; shot 02_a_bis_z
   tap "Nach Kategorien"; shot 03_kategorien 1
   adb shell input swipe 600 900 600 200 500; shot 04_runtergescrollt
+  adb shell input swipe 600 900 600 200 500; shot 04b_ganz_unten
+  tap "Handeln"; shot 04c_handeln_zugeklappt
+  tap "Reisen"; shot 04d_auch_reisen_zugeklappt
+  tap "Handeln"; tap "Reisen"; shot 04e_wieder_offen
   # Spiel per Knopf starten und mit „Zurück“ wieder zur Sammlung
   adb shell am force-stop $PKG
   adb shell am start -n $PKG/.MainActivity; sleep 5
