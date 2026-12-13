@@ -19,7 +19,15 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+
 import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,14 +35,32 @@ import java.util.Set;
 
 import de.bb6.wunderwald.game.Board;
 import de.bb6.wunderwald.game.Game;
+import de.bb6.wunderwald.net.Connection;
+import de.bb6.wunderwald.net.NsdHelper;
+import de.bb6.wunderwald.net.Session;
 import de.bb6.wunderwald.ui.BoardView;
 import de.bb6.wunderwald.ui.DiceView;
 import de.bb6.wunderwald.ui.Ui;
 
-public class MainActivity extends Activity implements BoardView.Listener {
+public class MainActivity extends Activity implements BoardView.Listener, Session.Listener {
 
     /** Die laufende Partie überlebt das Drehen des Bildschirms. */
     private static Game game;
+    /** Laufendes WLAN-Spiel (null = Spiel an einem Tablet). */
+    private static Session session;
+
+    private NsdHelper nsd;
+    private String device;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Session.Poster poster = new Session.Poster() {
+        @Override
+        public void post(Runnable r) {
+            main.post(r);
+        }
+    };
+    private TextView netStatus;
+    private Button reconnectBtn;
+    private boolean setupNetwork;
 
     private SharedPreferences prefs;
     private FrameLayout root;
@@ -60,11 +86,25 @@ public class MainActivity extends Activity implements BoardView.Listener {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("wunderwald", MODE_PRIVATE);
+        device = prefs.getString("device", null);
+        if (device == null) {
+            device = UUID.randomUUID().toString();
+            prefs.edit().putString("device", device).apply();
+        }
+        nsd = new NsdHelper(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
         setContentView(root);
         String d = getIntent() != null ? getIntent().getStringExtra("demo") : null;
-        if (d != null) {
+        if (session != null) {
+            session.setListener(this);
+            if (session.view() != null) {
+                game = session.view();
+                showGame();
+            } else {
+                showLobby();
+            }
+        } else if (d != null) {
             startDemo(d);
         } else if (game != null) {
             showGame();
@@ -76,6 +116,10 @@ public class MainActivity extends Activity implements BoardView.Listener {
     /** Nur für automatische Tests: öffnet direkt ein Spiel mit festen Würfeln. */
     private void startDemo(String mode) {
         demo = true;
+        if ("lobby".equals(mode)) {
+            hostGame("Anna", 3, true, true, 7);
+            return;
+        }
         game = new Game(new String[]{"Anna", "Ben", "Clara"}, 3, true, true, 7);
         if ("castle".equals(mode)) {
             game.pos[0] = game.board.castle;
@@ -92,8 +136,15 @@ public class MainActivity extends Activity implements BoardView.Listener {
         save();
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        nsd.stopDiscovery();
+        if (isFinishing() && session != null) leaveSession();
+    }
+
     private void save() {
-        if (demo || game == null) return;
+        if (demo || game == null || session != null) return;
         try {
             if (game.phase != Game.OVER) {
                 prefs.edit().putString("save", game.toJson().toString()).apply();
@@ -122,7 +173,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
     public void onBackPressed() {
         switch (screen) {
             case "game":
-                if (game != null && game.phase == Game.OVER) {
+                if (game != null && game.phase == Game.OVER && session == null) {
                     game = null;
                     clearSave();
                     showStart();
@@ -132,6 +183,13 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 break;
             case "start":
                 super.onBackPressed();
+                break;
+            case "lobby":
+                confirmLeave();
+                break;
+            case "join":
+                nsd.stopDiscovery();
+                showStart();
                 break;
             default:
                 showStart();
@@ -186,7 +244,15 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 showRules();
             }
         });
-        box.addView(rules, Ui.lp(Ui.dp(this, 320), -2));
+        box.addView(rules, Ui.margins(Ui.lp(Ui.dp(this, 320), -2), 0, 0, 0, Ui.dp(this, 12)));
+        Button join = Ui.button(this, "WLAN-Spiel beitreten", Color.parseColor("#3A6FB5"));
+        join.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showJoin();
+            }
+        });
+        box.addView(join, Ui.lp(Ui.dp(this, 320), -2));
 
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
@@ -219,6 +285,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
         cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
 
         final List<EditText> nameEdits = new ArrayList<>();
+        final Button go = Ui.button(this, "Los geht’s!", Ui.GREEN);
         final Runnable[] rebuild = new Runnable[1];
         rebuild[0] = new Runnable() {
             @Override
@@ -227,6 +294,33 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 for (EditText e : nameEdits) keep.add(e.getText().toString());
                 left.removeAllViews();
                 nameEdits.clear();
+                left.addView(Ui.text(MainActivity.this, "Wo wird gespielt?", 18, Ui.TEXT, true));
+                LinearLayout mode = Ui.hbox(MainActivity.this);
+                String[] modes = {"An einem Tablet", "Mehrere Tablets (WLAN)"};
+                for (int i = 0; i < 2; i++) {
+                    final boolean net = i == 1;
+                    Button b = Ui.smallButton(MainActivity.this, modes[i], net == setupNetwork ? Ui.GOLD : Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            setupNetwork = net;
+                            rebuild[0].run();
+                        }
+                    });
+                    mode.addView(b, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, Ui.dp(MainActivity.this, 6), i == 0 ? Ui.dp(MainActivity.this, 8) : 0, 0));
+                }
+                left.addView(mode);
+                left.addView(Ui.spacer(MainActivity.this, 12));
+                go.setText(setupNetwork ? "Spiel im WLAN öffnen" : "Los geht’s!");
+                if (setupNetwork) {
+                    left.addView(Ui.text(MainActivity.this, "Dein Name", 18, Ui.TEXT, true));
+                    EditText e = Ui.edit(MainActivity.this, prefs.getString("netname", prefs.getString("name0", "Rot")), "Name");
+                    nameEdits.add(e);
+                    left.addView(e, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 8), 0, 0));
+                    left.addView(Ui.text(MainActivity.this, "Die anderen tippen auf ihrem Tablet auf „WLAN-Spiel beitreten“. Alle Tablets müssen im selben WLAN sein.", 14, Ui.MUTED, false),
+                            Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 8), 0, 0));
+                    return;
+                }
                 left.addView(Ui.text(MainActivity.this, "Wie viele spielen mit?", 18, Ui.TEXT, true));
                 LinearLayout row = Ui.hbox(MainActivity.this);
                 for (int n = 2; n <= 6; n++) {
@@ -258,7 +352,6 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 }
             }
         };
-        rebuild[0].run();
 
         right.addView(Ui.text(this, "Wer zuerst so viele Karten hat, gewinnt:", 18, Ui.TEXT, true));
         final LinearLayout goalRow = Ui.hbox(this);
@@ -294,6 +387,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 prefs.getBoolean("pasch", true));
         right.addView(pasch, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
 
+        rebuild[0].run();
         box.addView(Ui.spacer(this, 14));
         LinearLayout buttons = Ui.hbox(this);
         Button back = Ui.button(this, "Zurück", Ui.PANEL_LIGHT);
@@ -304,10 +398,17 @@ public class MainActivity extends Activity implements BoardView.Listener {
             }
         });
         buttons.addView(back, Ui.margins(Ui.lp(Ui.dp(this, 180), -2), 0, 0, Ui.dp(this, 12), 0));
-        Button go = Ui.button(this, "Los geht’s!", Ui.GREEN);
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (setupNetwork) {
+                    String n = nameEdits.get(0).getText().toString().trim();
+                    if (n.isEmpty()) n = "Gastgeber";
+                    prefs.edit().putString("netname", n).putBoolean("knock", knock.isChecked())
+                            .putBoolean("pasch", pasch.isChecked()).apply();
+                    hostGame(n, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                    return;
+                }
                 String[] names = new String[setupPlayers];
                 SharedPreferences.Editor ed = prefs.edit();
                 for (int i = 0; i < setupPlayers; i++) {
@@ -427,8 +528,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
         rollBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                game.roll();
-                update();
+                act("roll", -1);
             }
         });
         side.addView(rollBtn, Ui.lp(-1, -2));
@@ -436,8 +536,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
         paschBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                game.usePasch();
-                update();
+                act("pasch", -1);
             }
         });
         side.addView(paschBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
@@ -445,8 +544,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
         cancelBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                game.cancelPasch();
-                update();
+                act("cancel", -1);
             }
         });
         side.addView(cancelBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
@@ -454,14 +552,24 @@ public class MainActivity extends Activity implements BoardView.Listener {
         okBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                game.done();
-                update();
+                act("done", -1);
             }
         });
         side.addView(okBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
 
         messageView = Ui.text(this, "", 16, Ui.TEXT, false);
         side.addView(messageView, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, Ui.dp(this, 8)));
+
+        netStatus = Ui.text(this, "", 15, Ui.GOLD, false);
+        side.addView(netStatus, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 6)));
+        reconnectBtn = Ui.button(this, "Neu verbinden", Color.parseColor("#3A6FB5"));
+        reconnectBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (session != null) session.connect();
+            }
+        });
+        side.addView(reconnectBtn, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 8)));
 
         playersBox = Ui.panel(this);
         int pp = Ui.dp(this, 8);
@@ -481,7 +589,9 @@ public class MainActivity extends Activity implements BoardView.Listener {
         endBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (game.phase == Game.OVER) {
+                if (game.phase == Game.OVER && session != null && session.isHost) {
+                    session.startGame();
+                } else if (game.phase == Game.OVER && session == null) {
                     game = null;
                     clearSave();
                     showSetup();
@@ -531,24 +641,68 @@ public class MainActivity extends Activity implements BoardView.Listener {
         } else if (game.phase == Game.PEEK_ANY) {
             onTree(0);
         } else if (game.phase == Game.GUESS) {
-            for (int k = 0; k < b.trees(); k++) if (game.treeSymbol[k] == game.wanted()) onTree(k);
+            int pick = 0;
+            for (int k = 0; k < b.trees(); k++) if (game.treeSymbol[k] == game.wanted()) pick = k;
+            onTree(pick);
         }
     }
 
     @Override
     public void onField(int field) {
-        if (game.moveTo(field)) update();
+        if (myTurn()) act("move", field);
     }
 
     @Override
     public void onTree(int tree) {
-        if (game.chooseTree(tree)) update();
+        if (myTurn()) act("tree", tree);
+    }
+
+    private int me() {
+        return session != null ? session.me() : -1;
+    }
+
+    private boolean myTurn() {
+        return game != null && (session == null || game.current == session.me());
+    }
+
+    /** Führt eine Spielaktion aus – direkt oder über den WLAN-Gastgeber. */
+    private void act(String a, int v) {
+        if (session != null) {
+            session.act(a, v);
+            return;
+        }
+        switch (a) {
+            case "roll":
+                game.roll();
+                break;
+            case "move":
+                game.moveTo(v);
+                break;
+            case "pasch":
+                game.usePasch();
+                break;
+            case "cancel":
+                game.cancelPasch();
+                break;
+            case "tree":
+                game.chooseTree(v);
+                break;
+            case "done":
+                game.done();
+                break;
+        }
+        update();
     }
 
     private void update() {
+        if (game == null) return;
         int cur = game.current;
         int col = Ui.PLAYER[cur];
-        turnLabel.setText(game.phase == Game.OVER ? "Spielende" : game.names[cur] + " ist dran");
+        boolean mine = myTurn();
+        if (game.phase != Game.PEEK) peekOpen = false;
+        if (game.phase != Game.OVER) overDismissed = false;
+        turnLabel.setText(game.phase == Game.OVER ? "Spielende"
+                : session != null && mine ? "Du bist dran, " + game.names[cur] + "!" : game.names[cur] + " ist dran");
         turnLabel.setBackground(Ui.round(game.phase == Game.OVER ? Ui.GOLD : col, Ui.dp(this, 10)));
         turnLabel.setTextColor(Ui.isLight(game.phase == Game.OVER ? Ui.GOLD : col) ? Color.BLACK : Color.WHITE);
 
@@ -560,12 +714,29 @@ public class MainActivity extends Activity implements BoardView.Listener {
         dice.set(game.phase == Game.ROLL ? 0 : game.d1, game.phase == Game.ROLL ? 0 : game.d2);
         if (game.phase == Game.ROLL && game.d1 > 0) dice.set(game.d1, game.d2);
 
-        rollBtn.setVisibility(game.phase == Game.ROLL ? View.VISIBLE : View.GONE);
-        paschBtn.setVisibility(game.phase == Game.MOVE && game.doublePeek && game.isDouble() ? View.VISIBLE : View.GONE);
-        cancelBtn.setVisibility(game.phase == Game.PEEK_ANY ? View.VISIBLE : View.GONE);
-        okBtn.setVisibility(game.phase == Game.REVEAL ? View.VISIBLE : View.GONE);
-        endBtn.setText(game.phase == Game.OVER ? "Neues Spiel" : "Menü");
-        messageView.setText(game.message);
+        rollBtn.setVisibility(mine && game.phase == Game.ROLL ? View.VISIBLE : View.GONE);
+        paschBtn.setVisibility(mine && game.phase == Game.MOVE && game.doublePeek && game.isDouble() ? View.VISIBLE : View.GONE);
+        cancelBtn.setVisibility(mine && game.phase == Game.PEEK_ANY ? View.VISIBLE : View.GONE);
+        okBtn.setVisibility(mine && game.phase == Game.REVEAL ? View.VISIBLE : View.GONE);
+        endBtn.setText(session != null ? (session.isHost && game.phase == Game.OVER ? "Neue Runde" : "Spiel verlassen") : game.phase == Game.OVER ? "Neues Spiel" : "Menü");
+        String msg = game.message;
+        if (session != null && !mine && game.phase == Game.PEEK) {
+            msg = game.names[cur] + " schaut gerade heimlich unter einen Baum …";
+        }
+        messageView.setText(msg);
+        String st = "";
+        boolean showReconnect = false;
+        if (session != null) {
+            if (!session.isHost && !session.isConnected()) {
+                st = session.status().isEmpty() ? "Keine Verbindung zum Gastgeber." : session.status();
+                showReconnect = !session.wasRejected();
+            } else if (!session.isConnected(cur)) {
+                st = game.names[cur] + " ist nicht verbunden. Warten, bis das Tablet wieder da ist.";
+            }
+        }
+        netStatus.setText(st);
+        netStatus.setVisibility(st.isEmpty() ? View.GONE : View.VISIBLE);
+        reconnectBtn.setVisibility(showReconnect ? View.VISIBLE : View.GONE);
 
         playersBox.removeAllViews();
         playersBox.addView(Ui.text(this, "Gefundene Karten", 15, Ui.MUTED, true));
@@ -576,7 +747,10 @@ public class MainActivity extends Activity implements BoardView.Listener {
             r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 20), Ui.dp(this, 20)), 0, 0, Ui.dp(this, 8), 0));
             StringBuilder s = new StringBuilder();
             for (int c : game.won.get(p)) s.append(Game.SYMBOL[c]);
-            TextView name = Ui.text(this, game.names[p] + " (" + game.won.get(p).size() + ")", 16,
+            String label = game.names[p] + (p == me() ? " (du)" : "")
+                    + (session != null && !session.isConnected(p) ? " – getrennt" : "")
+                    + " (" + game.won.get(p).size() + ")";
+            TextView name = Ui.text(this, label, 16,
                     p == cur && game.phase != Game.OVER ? Ui.GOLD : Ui.TEXT, p == cur);
             r.addView(name, Ui.margins(Ui.lp(-2, -2), 0, 0, Ui.dp(this, 8), 0));
             r.addView(Ui.text(this, s.toString(), 18, Ui.TEXT, false));
@@ -586,7 +760,11 @@ public class MainActivity extends Activity implements BoardView.Listener {
         board.setShowAll(game.phase == Game.OVER);
         board.invalidate();
 
-        if (game.phase == Game.PEEK) showPeek();
+        if (game.phase == Game.PEEK && session == null) showPeek();
+        else if (game.phase == Game.PEEK && mine) {
+            peekOpen = true;
+            showPeek();
+        }
         else if (game.phase == Game.OVER && !overDismissed) showOver();
         else overlay.setVisibility(View.GONE);
     }
@@ -639,8 +817,7 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 @Override
                 public void onClick(View v) {
                     peekOpen = false;
-                    game.done();
-                    update();
+                    act("done", -1);
                 }
             });
             box.addView(hide, Ui.lp(Ui.dp(this, 260), -2));
@@ -709,10 +886,19 @@ public class MainActivity extends Activity implements BoardView.Listener {
             }
         });
         box.addView(look, Ui.lp(Ui.dp(this, 300), -2));
-        Button neu = Ui.button(this, "Neues Spiel", Ui.GOLD);
+        if (session != null && !session.isHost) {
+            box.addView(centered("Der Gastgeber kann eine neue Runde starten.", 16, Ui.MUTED, false),
+                    Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+            return;
+        }
+        Button neu = Ui.button(this, session != null ? "Neue Runde (gleiche Spieler)" : "Neues Spiel", Ui.GOLD);
         neu.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (session != null) {
+                    session.startGame();
+                    return;
+                }
                 game = null;
                 clearSave();
                 showSetup();
@@ -722,6 +908,23 @@ public class MainActivity extends Activity implements BoardView.Listener {
     }
 
     private void confirmLeave() {
+        if (session != null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("WLAN-Spiel verlassen?")
+                    .setMessage(session.isHost
+                            ? "Du bist Gastgeber. Wenn du gehst, endet das Spiel für alle."
+                            : "Du kannst später über „WLAN-Spiel beitreten“ wieder einsteigen.")
+                    .setPositiveButton("Ja, verlassen", new android.content.DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(android.content.DialogInterface d, int which) {
+                            leaveSession();
+                            showStart();
+                        }
+                    })
+                    .setNegativeButton("Bleiben", null)
+                    .show();
+            return;
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Zum Hauptmenü?")
                 .setMessage("Das Spiel wird gespeichert. Mit „Weiterspielen“ geht es später genau hier weiter.")
@@ -735,5 +938,195 @@ public class MainActivity extends Activity implements BoardView.Listener {
                 })
                 .setNegativeButton("Weiterspielen", null)
                 .show();
+    }
+
+    // ------------------------------------------------------------ WLAN
+
+    private void leaveSession() {
+        if (session != null) {
+            session.setListener(null);
+            session.close();
+            session = null;
+        }
+        nsd.unregister();
+        game = null;
+    }
+
+    private void hostGame(String name, int goal, boolean knock, boolean pasch, long seed) {
+        try {
+            session = Session.host(name, goal, knock, pasch, seed, device, poster, Connection.PORT);
+        } catch (IOException e) {
+            Toast.makeText(this, "WLAN-Spiel konnte nicht geöffnet werden: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+        session.setListener(this);
+        game = null;
+        nsd.register("Wunderwald – " + name, session.port());
+        showLobby();
+    }
+
+    @Override
+    public void onChanged() {
+        if (session == null) return;
+        Game v = session.view();
+        if (v != null) {
+            game = v;
+            if ("game".equals(screen)) update();
+            else if ("lobby".equals(screen)) showGame();
+        } else if ("lobby".equals(screen)) {
+            showLobby();
+        }
+    }
+
+    @Override
+    public void onMessage(String text) {
+        if (text != null && !text.isEmpty()) Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showLobby() {
+        screen = "lobby";
+        root.removeAllViews();
+        LinearLayout box = Ui.vbox(this);
+        int pad = Ui.dp(this, 24);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(Ui.text(this, "WLAN-Spiel", 30, Ui.GOLD, true));
+        if (session.isHost) {
+            String ip = NsdHelper.localIp();
+            box.addView(Ui.text(this, "Die anderen tippen auf ihrem Tablet auf „WLAN-Spiel beitreten“. "
+                    + "Taucht dieses Spiel dort nicht auf, die Adresse eintippen: "
+                    + (ip == null ? "(kein WLAN gefunden)" : ip), 17, Ui.TEXT, false));
+        } else {
+            String st = session.status();
+            box.addView(Ui.text(this, st.isEmpty() ? "Verbunden. Warte, bis der Gastgeber das Spiel startet …" : st,
+                    17, Ui.TEXT, false));
+        }
+        box.addView(Ui.spacer(this, 12));
+        LinearLayout panel = Ui.panel(this);
+        List<String> names = session.lobbyNames();
+        panel.addView(Ui.text(this, "Dabei sind (" + names.size() + " von höchstens 6):", 18, Ui.TEXT, true));
+        for (int i = 0; i < names.size(); i++) {
+            LinearLayout r = Ui.hbox(this);
+            View chip = new View(this);
+            chip.setBackground(Ui.roundStroke(Ui.PLAYER[i], Ui.dp(this, 12), Ui.dp(this, 2), Color.BLACK));
+            r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24)), 0, 0, Ui.dp(this, 10), 0));
+            r.addView(Ui.text(this, names.get(i) + (i == 0 ? " (Gastgeber)" : ""), 18, Ui.TEXT, false));
+            panel.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+        }
+        panel.addView(Ui.text(this, session.lobbyRules(), 15, Ui.MUTED, false), Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 12), 0, 0));
+        box.addView(panel, Ui.lp(Ui.dp(this, 560), -2));
+        box.addView(Ui.spacer(this, 16));
+        LinearLayout buttons = Ui.hbox(this);
+        Button leave = Ui.button(this, "Verlassen", Ui.PANEL_LIGHT);
+        leave.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                confirmLeave();
+            }
+        });
+        buttons.addView(leave, Ui.margins(Ui.lp(Ui.dp(this, 180), -2), 0, 0, Ui.dp(this, 12), 0));
+        if (session.isHost) {
+            Button start = Ui.button(this, "Spiel starten", Ui.GREEN);
+            start.setEnabled(session.canStart());
+            start.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    session.startGame();
+                }
+            });
+            buttons.addView(start, Ui.lp(Ui.dp(this, 260), -2));
+        } else if (!session.isConnected() && !session.wasRejected()) {
+            Button again = Ui.button(this, "Neu verbinden", Color.parseColor("#3A6FB5"));
+            again.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    session.connect();
+                }
+            });
+            buttons.addView(again, Ui.lp(Ui.dp(this, 260), -2));
+        }
+        box.addView(buttons);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        root.addView(sv);
+    }
+
+    private void showJoin() {
+        screen = "join";
+        root.removeAllViews();
+        LinearLayout box = Ui.vbox(this);
+        int pad = Ui.dp(this, 24);
+        box.setPadding(pad, pad, pad, pad);
+        box.addView(Ui.text(this, "WLAN-Spiel beitreten", 30, Ui.GOLD, true));
+        box.addView(Ui.spacer(this, 10));
+        box.addView(Ui.text(this, "Dein Name", 18, Ui.TEXT, true));
+        final EditText name = Ui.edit(this, prefs.getString("netname", ""), "Name");
+        box.addView(name, Ui.margins(Ui.lp(Ui.dp(this, 400), -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 16)));
+        box.addView(Ui.text(this, "Gefundene Spiele im WLAN:", 18, Ui.TEXT, true));
+        final LinearLayout found = Ui.vbox(this);
+        final TextView none = Ui.text(this, "Suche läuft … (Das Gastgeber-Tablet muss „Spiel im WLAN öffnen“ gedrückt haben.)", 15, Ui.MUTED, false);
+        found.addView(none);
+        box.addView(found, Ui.margins(Ui.lp(Ui.dp(this, 560), -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 16)));
+        box.addView(Ui.text(this, "Oder Adresse des Gastgebers eintippen:", 18, Ui.TEXT, true));
+        LinearLayout row = Ui.hbox(this);
+        final EditText ip = Ui.edit(this, prefs.getString("lastip", ""), "z. B. 192.168.178.20");
+        ip.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+        row.addView(ip, Ui.margins(Ui.lp(Ui.dp(this, 300), -2), 0, 0, Ui.dp(this, 10), 0));
+        Button connect = Ui.button(this, "Verbinden", Ui.GREEN);
+        connect.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String a = ip.getText().toString().trim();
+                if (a.isEmpty()) {
+                    Toast.makeText(MainActivity.this, "Bitte eine Adresse eintippen.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                prefs.edit().putString("lastip", a).apply();
+                joinGame(a, name.getText().toString());
+            }
+        });
+        row.addView(connect, Ui.lp(Ui.dp(this, 200), -2));
+        box.addView(row, Ui.margins(Ui.lp(-2, -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 20)));
+        Button back = Ui.button(this, "Zurück", Ui.PANEL_LIGHT);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                nsd.stopDiscovery();
+                showStart();
+            }
+        });
+        box.addView(back, Ui.lp(Ui.dp(this, 180), -2));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        root.addView(sv);
+
+        nsd.discover(new NsdHelper.FoundListener() {
+            @Override
+            public void onGamesChanged(Map<String, String> games) {
+                if (!"join".equals(screen)) return;
+                found.removeAllViews();
+                if (games.isEmpty()) found.addView(none);
+                for (final Map.Entry<String, String> g : games.entrySet()) {
+                    Button b = Ui.button(MainActivity.this, g.getKey(), Color.parseColor("#3A6FB5"));
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            joinGame(g.getValue(), name.getText().toString());
+                        }
+                    });
+                    found.addView(b, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 6), 0, 0));
+                }
+            }
+        });
+    }
+
+    private void joinGame(String address, String name) {
+        name = name.trim();
+        if (name.isEmpty()) name = "Spieler";
+        prefs.edit().putString("netname", name).apply();
+        nsd.stopDiscovery();
+        session = Session.join(address, name, device, poster);
+        session.setListener(this);
+        game = null;
+        showLobby();
     }
 }

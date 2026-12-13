@@ -275,6 +275,27 @@ public final class Game {
         return o;
     }
 
+    /**
+     * Spielstand für ein Tablet im WLAN: Verdeckte Schätze werden weggelassen,
+     * außer dem, den dieser Spieler gerade heimlich ansieht, dem aufgedeckten und am Ende allen.
+     */
+    public JSONObject toJsonFor(int viewer) throws JSONException {
+        JSONObject o = toJson();
+        JSONArray t = new JSONArray();
+        for (int k = 0; k < treeSymbol.length; k++) {
+            boolean visible = phase == OVER
+                    || (phase == REVEAL && k == revealTree)
+                    || (phase == PEEK && viewer == current && k == peekTree);
+            t.put(visible ? treeSymbol[k] : -1);
+        }
+        o.put("treeSymbol", t);
+        // Reihenfolge der Suchkarten nicht verraten: nur die oberste zählt
+        JSONArray d = new JSONArray();
+        for (int i = 0; i < deck.size(); i++) d.put(i == 0 ? deck.get(0) : -1);
+        o.put("deck", d);
+        return o;
+    }
+
     public static Game fromJson(JSONObject o) throws JSONException {
         JSONArray n = o.getJSONArray("names");
         String[] names = new String[n.length()];
