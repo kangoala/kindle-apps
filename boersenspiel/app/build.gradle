@@ -11,8 +11,8 @@ android {
         minSdk 21
         //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
         targetSdk 25
-        versionCode 6
-        versionName '5.1'
+        versionCode 7
+        versionName '6.0'
     }
 
     signingConfigs {

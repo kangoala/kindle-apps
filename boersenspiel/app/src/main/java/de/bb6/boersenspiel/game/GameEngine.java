@@ -766,6 +766,7 @@ public class GameEngine {
             o.put("connected", p.connected);
             o.put("handCount", p.hand.size());
             o.put("local", own);
+            o.put("bot", Bot.isBot(p.device));
             JSONArray sh = new JSONArray();
             if (!secret || own) {
                 o.put("cash", p.cash);

@@ -264,7 +264,7 @@ public class GameScreen {
             turnLabel.setBackground(Ui.round(Ui.GOLD, dp(20)));
             turnLabel.setTextColor(Color.parseColor("#1A1A1A"));
         } else {
-            turnLabel.setText("Am Zug: " + curName);
+            turnLabel.setText("Am Zug: " + curName + (cur != null && cur.optBoolean("bot") ? " 🤖 (Computer überlegt …)" : ""));
             turnLabel.setBackground(Ui.round(Ui.PANEL_LIGHT, dp(20)));
             turnLabel.setTextColor(Ui.TEXT);
         }
@@ -348,7 +348,8 @@ public class GameScreen {
             box.setPadding(dp(8), dp(5), dp(8), dp(5));
             LinearLayout line1 = Ui.hbox(a);
             String dot = p.optBoolean("connected", true) ? "● " : "○ ";
-            TextView name = Ui.text(a, dot + p.optString("name") + (p.optBoolean("local") ? " (du)" : ""), 15,
+            TextView name = Ui.text(a, dot + p.optString("name") + (p.optBoolean("local") ? " (du)" : "")
+                    + (p.optBoolean("bot") ? " 🤖" : ""), 15,
                     isCur ? Ui.GOLD : Ui.TEXT, true);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);

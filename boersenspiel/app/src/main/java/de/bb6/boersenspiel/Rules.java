@@ -55,5 +55,8 @@ final class Rules {
             + "• Tippe auf eine Firma auf dem Spielbrett, um zu sehen, wer wie viele Aktien besitzt.\n"
             + "• Tippe einmal auf eine Karte, um sie auszuwählen – ein zweites Tippen spielt sie aus.\n"
             + "• Mehrere Spieler an einem Tablet: Vor jedem Zug erscheint ein Hinweis, das Tablet weiterzugeben.\n"
+            + "• Gemischt spielen: Auf dem eröffnenden Tablet und auf jedem beitretenden Tablet können ein oder mehrere Spieler sitzen.\n"
+            + "• Computer-Mitspieler (🤖): In der Vorauswahl mit „+ 🤖 Computer“ hinzufügen oder bei einem Namen von „Mensch“ "
+            + "auf „🤖 gemütlich“ oder „🤖 schlau“ umschalten. Der Computer kennt nur, was ein Mensch an seiner Stelle auch sähe.\n"
             + "• Bricht die WLAN-Verbindung ab, einfach auf „Neu verbinden“ tippen – dein Spielstand bleibt erhalten.";
 }

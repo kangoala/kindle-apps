@@ -9,6 +9,8 @@ adb install -r Boersenspiel.apk
 adb shell settings put global window_animation_scale 0
 adb shell am start -n $PKG/.MainActivity; shot 01_start 6
 tap "Neues Spiel"; shot 02_vorauswahl
+tap "+ 🤖 Computer"; tap "+ 🤖 Computer"; shot 02b_vorauswahl_computer 1
+tap "🤖 schlau"; shot 02c_umgeschaltet 1
 adb shell input swipe 900 900 900 300; shot 03_vorauswahl_unten
 tap "Spielregeln" ; adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity; sleep 4; tap "Spielregeln"; shot 04_regeln
@@ -50,6 +52,13 @@ tap "Risikokarte aufdecken"; shot 20b_risiko 2
 tap "Spielkarte Kurs"; shot 21_kurskarte 1
 tap "Firma wählen"; shot 22_gegenbewegung 2
 tap "Sohlen AG:"; tap "Hansa Bank:"; shot 23_gespielt 2
+
+# Gegen Computer-Mitspieler
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo bots; shot 24_computer_start 5
+shot 25_computer_zug 6
+tap "Verzichten &"; sleep 1; tap "Zug beenden"; sleep 1; tap "Zug beenden"; shot 26_nach_computer 9
+shot 27_nach_computer 9
 
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 adb logcat -d | grep -i boersen | tail -100 > shots/logcat.txt || true

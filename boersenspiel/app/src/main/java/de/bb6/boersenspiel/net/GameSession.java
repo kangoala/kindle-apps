@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import de.bb6.boersenspiel.game.GameConfig;
+import de.bb6.boersenspiel.game.Bot;
 import de.bb6.boersenspiel.game.GameEngine;
 
 /**
@@ -61,6 +62,7 @@ public class GameSession {
     private Connection hostConn;
     private String hostAddress;
     private String myName;
+    private List<String> myNames = new ArrayList<>();
     private volatile String status = "";
     private volatile boolean rejected = false;
 
@@ -78,9 +80,17 @@ public class GameSession {
     // ================================================================= Gastgeber
 
     public static GameSession host(GameConfig cfg, List<String> localNames, String device, Poster poster) throws IOException {
+        return host(cfg, localNames, null, device, poster);
+    }
+
+    /** kinds: je Name 0 = Mensch an diesem Tablet, 1 = Computer gemütlich, 2 = Computer schlau. */
+    public static GameSession host(GameConfig cfg, List<String> localNames, List<Integer> kinds, String device, Poster poster) throws IOException {
         GameSession s = new GameSession(true, device, poster);
         s.config = cfg;
-        for (String n : localNames) s.lobby.add(new LobbyEntry(n, device));
+        for (int i = 0; i < localNames.size(); i++) {
+            int k = kinds != null && i < kinds.size() ? kinds.get(i) : 0;
+            s.lobby.add(new LobbyEntry(localNames.get(i), k == 0 ? device : Bot.device(k == 2, i)));
+        }
         s.startServer(Connection.PORT);
         s.rebuildLobbyView();
         return s;
@@ -120,7 +130,11 @@ public class GameSession {
         public void onMessage(Connection c, JSONObject msg) {
             String t = msg.optString("t");
             if ("hello".equals(t)) {
-                handleHello(c, msg.optString("dev"), msg.optString("name").trim());
+                List<String> ns = new ArrayList<>();
+                JSONArray na = msg.optJSONArray("names");
+                if (na != null) for (int i = 0; i < na.length(); i++) if (!na.optString(i).trim().isEmpty()) ns.add(na.optString(i).trim());
+                if (ns.isEmpty()) ns.add(msg.optString("name").trim());
+                handleHello(c, msg.optString("dev"), ns);
             } else if ("act".equals(t)) {
                 String dev = (String) c.tag;
                 if (dev == null) return;
@@ -159,7 +173,7 @@ public class GameSession {
         return false;
     }
 
-    private void handleHello(Connection c, String dev, String name) {
+    private void handleHello(Connection c, String dev, List<String> names) {
         if (dev.isEmpty()) {
             c.send(simple("reject", "Ungültige Anmeldung."));
             c.closeAfterSend();
@@ -179,17 +193,17 @@ public class GameSession {
                 }
             }
             if (engine == null) {
-                if (name.isEmpty()) name = "Spieler";
-                LobbyEntry existing = null;
-                for (LobbyEntry e : lobby) if (e.device.equals(dev)) existing = e;
-                if (existing != null) lobby.remove(existing);
-                if (lobby.size() >= 6) {
-                    c.send(simple("reject", "Es können höchstens 6 Spieler mitspielen."));
+                for (int i = lobby.size() - 1; i >= 0; i--) if (lobby.get(i).device.equals(dev)) lobby.remove(i);
+                if (lobby.size() + names.size() > 6) {
+                    c.send(simple("reject", lobby.size() >= 6 ? "Es können höchstens 6 Spieler mitspielen."
+                            : "Es können höchstens 6 Spieler mitspielen – von diesem Tablet passen nur noch " + (6 - lobby.size()) + "."));
                     c.closeAfterSend();
                     return;
                 }
-                name = uniqueName(name);
-                lobby.add(new LobbyEntry(name, dev));
+                for (String name : names) {
+                    if (name.isEmpty()) name = "Spieler";
+                    lobby.add(new LobbyEntry(uniqueName(name), dev));
+                }
                 c.tag = dev;
                 rebuildLobbyView();
             } else {
@@ -230,6 +244,8 @@ public class GameSession {
                 JSONObject p = new JSONObject();
                 p.put("name", e.name);
                 p.put("host", e.device.equals(myDevice));
+                p.put("bot", Bot.isBot(e.device));
+                p.put("smart", Bot.isSmart(e.device));
                 ps.put(p);
             }
             o.put("players", ps);
@@ -350,14 +366,63 @@ public class GameSession {
             }
         }
         notifyChanged();
+        scheduleBots();
+    }
+
+    // ================================================================= Computer-Mitspieler
+
+    private final java.util.Random botRnd = new java.util.Random();
+    private int botScheduled = -1; // Zustandsnummer, für die schon ein Computerzug geplant ist
+    private int stateNo = 0;
+
+    /** Prüft, ob ein Computer-Spieler dran ist, und lässt ihn nach einer kleinen Pause ziehen. */
+    private void scheduleBots() {
+        if (!isHost || closed) return;
+        final int no;
+        long wait;
+        synchronized (this) {
+            stateNo++;
+            if (engine == null || Bot.whoMustAct(engine) < 0) return;
+            no = stateNo;
+            botScheduled = no;
+            // Etwas Zeit, damit die Menschen sehen, was passiert
+            wait = GameEngine.PHASE_RISK.equals(engine.phase) ? 3200
+                    : GameEngine.PHASE_DECIDE.equals(engine.phase) ? 2200 : 1700;
+        }
+        final long w = wait;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(w);
+                } catch (InterruptedException ignored) {
+                }
+                boolean did;
+                synchronized (GameSession.this) {
+                    if (closed || engine == null || botScheduled != no || stateNo != no) return;
+                    int pid = Bot.whoMustAct(engine);
+                    did = pid >= 0 && Bot.step(engine, pid, botRnd);
+                }
+                if (did) broadcast();
+            }
+        }, "bot");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ================================================================= Mitspieler
 
     public static GameSession join(String address, String name, String device, Poster poster) {
+        List<String> l = new ArrayList<>();
+        l.add(name);
+        return join(address, l, device, poster);
+    }
+
+    public static GameSession join(String address, List<String> names, String device, Poster poster) {
         GameSession s = new GameSession(false, device, poster);
         s.hostAddress = address;
-        s.myName = name;
+        s.myNames = new ArrayList<>(names);
+        s.myName = names.isEmpty() ? "" : names.get(0);
         s.connect();
         return s;
     }
@@ -395,6 +460,9 @@ public class GameSession {
                     hello.put("t", "hello");
                     hello.put("dev", myDevice);
                     hello.put("name", myName);
+                    JSONArray hn = new JSONArray();
+                    for (String n : myNames) hn.put(n);
+                    hello.put("names", hn);
                     c.send(hello);
                     status = "";
                     notifyChanged();
