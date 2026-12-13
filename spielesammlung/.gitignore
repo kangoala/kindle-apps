@@ -1,0 +1,6 @@
+gen/
+gamesrc/
+build/
+.gradle/
+app/build/
+local.properties

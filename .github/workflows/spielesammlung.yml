@@ -1,0 +1,123 @@
+name: Spielesammlung APK bauen
+
+# Holt alle Spiele aus ihren Branches (siehe spielesammlung/games.txt) und baut daraus EINE APK.
+on:
+  push:
+    paths:
+      - 'spielesammlung/**'
+      - '.github/workflows/spielesammlung.yml'
+  workflow_dispatch:
+  schedule:
+    # Alle 6 Stunden nachsehen, ob ein Spiel neuer ist (wirkt, sobald die Datei in main liegt)
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: spielesammlung
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.change.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Code aller Spiele holen
+        run: bash spielesammlung/tools/fetch_games.sh
+      - name: Hat sich etwas geändert?
+        id: change
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cut -d'|' -f1,3 spielesammlung/gamesrc/quellen.txt | sort > neu.txt
+          gh release download spielesammlung-latest -p versions.json --repo "$GITHUB_REPOSITORY" -O alt.json 2>/dev/null || echo '{"spiele":{}}' > alt.json
+          python3 -c "import json;d=json.load(open('alt.json'))['spiele'];print('\n'.join(sorted(k+'|'+v['commit'] for k,v in d.items())))" > alt.txt
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] && cmp -s neu.txt alt.txt; then
+            echo "Keine Änderung an den Spielen – nichts zu tun."; echo "build=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.change.outputs.build == 'yes'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.change.outputs.build == 'yes'
+        with:
+          gradle-version: '8.7'
+      - name: Spiele-Module erzeugen und APK bauen
+        if: steps.change.outputs.build == 'yes'
+        run: |
+          export SAMMLUNG_CODE=$((GITHUB_RUN_NUMBER + 1))
+          cd spielesammlung
+          python3 tools/sync_games.py "$SAMMLUNG_CODE" "1.$SAMMLUNG_CODE"
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../Spielesammlung.apk
+          cp gen/versions.json ../versions.json
+      - name: Als Download (Release) bereitstellen
+        if: steps.change.outputs.build == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete spielesammlung-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create spielesammlung-latest Spielesammlung.apk versions.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Spielesammlung – neueste Version" \
+            --notes "Alle Spiele in einer App. Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren – danach meldet die App neue Versionen selbst."
+
+  emulator:
+    needs: build
+    if: needs.build.outputs.built == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [25, 19]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: APK und Test-Mitspieler holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download spielesammlung-latest --repo "$GITHUB_REPOSITORY" -p Spielesammlung.apk
+          bash spielesammlung/tools/fetch_games.sh
+          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir bot
+          B=spielesammlung/gamesrc/budenbummel
+          javac -d bot -cp json.jar $B/app/src/main/java/de/bb6/budenbummel/game/*.java \
+            $B/app/src/main/java/de/bb6/budenbummel/net/Connection.java \
+            $B/app/src/main/java/de/bb6/budenbummel/net/Session.java $B/tools/JoinBot.java
+      - name: KVM einschalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator (7-Zoll-Tablet) starten und testen
+        timeout-minutes: 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: default
+          arch: x86
+          profile: Nexus 7 2013
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash spielesammlung/tools/screens.sh ${{ matrix.api == 19 && 'kurz' || '' }}
+      - name: Bilder hochladen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && zip -q ../screens.zip * && cd ..
+          T=spielesammlung-screens-${{ matrix.api }}
+          gh release delete $T -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create $T screens.zip --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$(git rev-parse HEAD)" --title "Spielesammlung – Testbilder (API ${{ matrix.api }})" --notes "Bildschirmfotos aus dem Emulator"

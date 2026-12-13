@@ -1,0 +1,11 @@
+# Welche Spiele in die Spielesammlung kommen.
+# Spalten (mit | getrennt): Ordner | Branch auf GitHub | Kategorie | Symbol | Kurzbeschreibung
+# Ist ein Spiel in "main" übernommen, hier einfach den Branch auf main ändern.
+boersenspiel | claude/project-thread-nl4fs6 | Handeln & Geld | 📈 | Aktien kaufen und verkaufen, Kurse mit Karten bewegen
+budenbummel  | claude/project-thread-c4mijh | Handeln & Geld | 🎪 | Buden auf dem Markt kaufen und Miete kassieren
+viehmarkt    | claude/project-thread-t9xhcf | Handeln & Geld | 🐄 | Tiere ersteigern und tauschen, Tier-Quartette sammeln
+staedtereise | claude/project-thread-zzb378 | Reisen & Entdecken | 🚂 | Quer durch Deutschland zu den eigenen Zielstädten
+europafracht | claude/project-thread-hzsbxg | Reisen & Entdecken | 🚚 | Mit dem Lastwagen Fracht durch Europa fahren
+wunderwald   | claude/project-thread-tev5ar | Suchen & Knobeln | 🌳 | Unter Märchenbäumen Schätze suchen und merken
+irrgarten    | claude/project-thread-sk1qgc | Suchen & Knobeln | 🧱 | Gänge verschieben und Schätze einsammeln
+grips        | claude/project-thread-h644pc | Wissen & Quiz | 🧠 | Würfeln und Fragen aus vielen Wissensgebieten beantworten
