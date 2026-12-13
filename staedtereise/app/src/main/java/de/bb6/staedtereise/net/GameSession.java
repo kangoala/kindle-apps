@@ -190,17 +190,19 @@ public class GameSession {
                 }
             }
             if (engine == null) {
-                if (name.isEmpty()) name = "Spieler";
-                LobbyEntry existing = null;
-                for (LobbyEntry e : lobby) if (e.device.equals(dev)) existing = e;
-                if (existing != null) lobby.remove(existing);
-                if (lobby.size() >= Engine.MAX_PLAYERS) {
-                    c.send(simple("reject", "Es können höchstens " + Engine.MAX_PLAYERS + " Spieler mitspielen."));
+                // Ein Tablet kann mehrere Spieler mitbringen (Namen durch Zeilenumbruch getrennt)
+                List<String> names = new ArrayList<>();
+                for (String n : name.split("\n")) if (!n.trim().isEmpty()) names.add(n.trim());
+                if (names.isEmpty()) names.add("Spieler");
+                for (int i = lobby.size() - 1; i >= 0; i--) if (lobby.get(i).device.equals(dev)) lobby.remove(i);
+                if (lobby.size() + names.size() > Engine.MAX_PLAYERS) {
+                    c.send(simple("reject", "Es können höchstens " + Engine.MAX_PLAYERS + " Spieler mitspielen. Noch frei: "
+                            + Math.max(0, Engine.MAX_PLAYERS - lobby.size()) + "."));
                     c.closeAfterSend();
+                    rebuildLobbyView();
                     return;
                 }
-                name = uniqueName(name);
-                lobby.add(new LobbyEntry(name, dev));
+                for (String n : names) lobby.add(new LobbyEntry(uniqueName(n), dev));
                 c.tag = dev;
                 rebuildLobbyView();
             } else {

@@ -97,6 +97,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             names.add("Ben");
             names.add("Clara");
         } else {
+            names.add("Ben"); // gemischt: zwei Spieler hier, zwei am Test-Tablet
             cfg.secret = true;
         }
         try {
@@ -517,7 +518,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             left.addView(ipView, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 10), 0, 0));
         } else {
             left.addView(Ui.text(this, "Verbunden mit " + session.hostAddress(), 17, Ui.TEXT, true));
-            left.addView(Ui.text(this, "Der Gastgeber startet das Spiel, sobald alle da sind. Deine Zielkarten erscheinen dann nur auf deinem Tablet.", 16, Ui.MUTED, false));
+            left.addView(Ui.text(this, "Der Gastgeber startet das Spiel, sobald alle da sind. Die Zielkarten erscheinen dann nur auf diesem Tablet. Spielen hier mehrere, tippt jeder an seinem Zug auf „Meine Ziele zeigen“.", 16, Ui.MUTED, false));
             if (!session.isConnected() && !TextUtils.isEmpty(session.status())) {
                 left.addView(Ui.text(this, session.status(), 16, Ui.RED, true));
                 Button re = Ui.button(this, "Neu verbinden", Ui.GOLD);
@@ -600,9 +601,32 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
 
         LinearLayout left = Ui.panel(this);
         cols.addView(left, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, Ui.dp(this, 10), 0));
-        left.addView(Ui.text(this, "Dein Name", 19, Ui.GOLD, true));
-        final EditText name = Ui.edit(this, prefs.getString("name", ""), "Dein Name");
-        left.addView(name, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        left.addView(Ui.text(this, "Spieler an diesem Tablet", 19, Ui.GOLD, true));
+        final LinearLayout nameList = Ui.vbox(this);
+        left.addView(nameList);
+        final List<EditText> nameFields = new ArrayList<>();
+        addNameField(nameList, nameFields, prefs.getString("name", ""), false);
+        String extra = prefs.getString("joinExtra", "");
+        if (!extra.isEmpty()) for (String n : extra.split("\n")) addNameField(nameList, nameFields, n, true);
+        Button addP = Ui.smallButton(this, "+ weiteren Spieler an diesem Tablet", Ui.PANEL_LIGHT);
+        addP.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (nameFields.size() < Engine.MAX_PLAYERS - 1) addNameField(nameList, nameFields, "", true);
+            }
+        });
+        left.addView(addP, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        final Object name = new Object() {
+            @Override
+            public String toString() {
+                List<String> ns = new ArrayList<>();
+                for (EditText e : nameFields) {
+                    String n = e.getText().toString().trim().replace("\n", " ");
+                    if (!n.isEmpty() && !ns.contains(n)) ns.add(n);
+                }
+                return TextUtils.join("\n", ns);
+            }
+        };
         left.addView(Ui.spacer(this, 14));
         left.addView(Ui.text(this, "Adresse von Hand eingeben", 19, Ui.GOLD, true));
         left.addView(Ui.text(this, "Steht auf dem Gastgeber-Tablet, z. B. 192.168.178.23", 14, Ui.MUTED, false));
@@ -613,7 +637,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         go.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                connectTo(ip.getText().toString().trim(), name.getText().toString().trim());
+                connectTo(ip.getText().toString().trim(), name.toString());
             }
         });
         left.addView(go, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 8), 0, 0));
@@ -639,7 +663,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                     b.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            connectTo(g.getValue(), name.getText().toString().trim());
+                            connectTo(g.getValue(), name.toString());
                         }
                     });
                     list.addView(b, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(MainActivity.this, 6), 0, 0));
@@ -679,7 +703,10 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             return;
         }
         if (!address.contains(":")) address = address + ":" + Connection.PORT;
-        prefs.edit().putString("name", name).putString("lastHost", address.replace(":" + Connection.PORT, "")).apply();
+        String first = name.contains("\n") ? name.substring(0, name.indexOf('\n')) : name;
+        String rest = name.contains("\n") ? name.substring(name.indexOf('\n') + 1) : "";
+        prefs.edit().putString("name", first).putString("joinExtra", rest)
+                .putString("lastHost", address.replace(":" + Connection.PORT, "")).apply();
         if (session != null) session.close();
         demo = false;
         session = GameSession.join(address, name, device, poster);

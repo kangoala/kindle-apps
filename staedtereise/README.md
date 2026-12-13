@@ -11,6 +11,7 @@ Eigene Umsetzung mit eigenem Namen, eigener Karte (echte Städte, Strecken selbs
 - Flughäfen (abschaltbar): statt würfeln von Flughafen zu Flughafen fliegen
 - Optionen: Bei 6 nochmal, Zielkarten verdeckt, Spielende beim Ersten oder alle Plätze
 - WLAN: ein Tablet eröffnet, die anderen treten bei; jeder sieht nur seine eigenen Zielkarten
+- Gemischt: an jedem Tablet (Gastgeber und Beitretende) können mehrere Spieler sitzen (höchstens 6 insgesamt)
 - Spiele an einem Tablet werden automatisch gespeichert („Weiterspielen“)
 
 ## Bauen

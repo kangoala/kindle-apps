@@ -35,10 +35,11 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo lobby; sleep 4
 adb forward tcp:47826 tcp:47826
 java -cp bot:json.jar JoinBot 127.0.0.1 300 > shots/bot.log 2>&1 &
-shot 14_lobby 6
+shot 14_lobby 8
 tap "Spiel starten"; shot 15_wlan_spiel 3
 for i in 1 2 3 4 5 6; do
-  tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 8
+  tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 3
+  tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 9
   shot 16_wlan_runde_$i 1
 done
 

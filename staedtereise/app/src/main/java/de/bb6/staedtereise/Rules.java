@@ -30,10 +30,12 @@ final class Rules {
                     + "Weitere Einstellungen\n"
                     + "• Bei 6 nochmal: Nach einer 6 darfst du noch einmal würfeln.\n"
                     + "• Zielkarten verdeckt: Die anderen sehen nur, wie viele Ziele du schon geschafft hast. "
-                    + "Spielen alle an einem Tablet, tippt der Spieler am Zug auf „Meine Ziele zeigen“.\n"
+                    + "Spielen mehrere an einem Tablet, tippt der Spieler am Zug auf „Meine Ziele zeigen“.\n"
                     + "• Spielende: Entweder sofort, wenn der Erste zu Hause ist, oder es wird weitergespielt, bis alle Plätze vergeben sind.\n\n"
                     + "Mehrere Tablets (WLAN)\n"
                     + "Alle Tablets müssen im selben WLAN sein. Einer tippt „Neues Spiel“ und dann „Über WLAN mit mehreren Tablets“. "
                     + "Die anderen tippen „Einem Spiel beitreten“ und wählen das Spiel aus der Liste (oder tippen die angezeigte Adresse ein). "
-                    + "Jeder sieht die ganze Karte, aber nur die eigenen Zielkarten.";
+                    + "Jeder sieht die ganze Karte, aber nur die eigenen Zielkarten.\n"
+                    + "Beides lässt sich mischen: Am Gastgeber-Tablet und an jedem beitretenden Tablet können auch mehrere Spieler "
+                    + "eingetragen werden (höchstens 6 insgesamt).";
 }

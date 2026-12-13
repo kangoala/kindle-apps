@@ -7,7 +7,7 @@ import org.json.JSONObject;
 public class JoinBot {
     public static void main(String[] a) throws Exception {
         GameSession.Poster p = new GameSession.Poster() { public void post(Runnable r) { r.run(); } };
-        GameSession s = GameSession.join(a.length > 0 ? a[0] : "127.0.0.1", "Robo", "bot-device", p);
+        GameSession s = GameSession.join(a.length > 0 ? a[0] : "127.0.0.1", "Robo\nRobina", "bot-device", p);
         long end = System.currentTimeMillis() + Long.parseLong(a.length > 1 ? a[1] : "240") * 1000;
         Board b = Board.INSTANCE;
         while (System.currentTimeMillis() < end) {
@@ -18,15 +18,18 @@ public class JoinBot {
             if (v == null || "OVER".equals(v.getString("phase"))) continue;
             JSONArray mine = v.getJSONArray("mine");
             if (mine.length() == 0) continue;
-            int me = mine.getInt(0);
-            if (v.getInt("current") != me) continue;
+            int me = -1;
+            for (int i = 0; i < mine.length(); i++) if (mine.getInt(i) == v.getInt("current")) me = mine.getInt(i);
+            if (me < 0) continue;
             JSONObject my = null;
             JSONArray ps = v.getJSONArray("players");
             for (int i = 0; i < ps.length(); i++) if (ps.getJSONObject(i).getInt("id") == me) my = ps.getJSONObject(i);
             if (my.optJSONArray("targets") == null) throw new RuntimeException("eigene Ziele fehlen");
             for (int i = 0; i < ps.length(); i++) {
                 JSONObject o = ps.getJSONObject(i);
-                if (o.getInt("id") != me && o.has("targets")) throw new RuntimeException("fremde Ziele sichtbar!");
+                boolean own = false;
+                for (int j = 0; j < mine.length(); j++) if (mine.getInt(j) == o.getInt("id")) own = true;
+                if (!own && o.has("targets")) throw new RuntimeException("fremde Ziele sichtbar!");
             }
             JSONObject act = new JSONObject();
             act.put("pid", me);
