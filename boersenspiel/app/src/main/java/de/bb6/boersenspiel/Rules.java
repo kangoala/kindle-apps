@@ -11,6 +11,8 @@ final class Rules {
             + "Vorbereitung\n"
             + "Ein Tablet eröffnet das Spiel und legt in der Vorauswahl fest: Startkapital, Anzahl Handkarten, "
             + "welche Kartenarten mitspielen und nach wie vielen ausgespielten Karten das Spiel endet. "
+            + "Außerdem, wie viele Aktien jeder Firma die Bank vorrätig hat und wie viele man pro Zug höchstens kaufen darf "
+            + "(beides normalerweise unbegrenzt). "
             + "Alle Firmen starten mit dem Kurs 100. Jeder Spieler bekommt zufällig seine Handkarten – "
             + "sie sind nur auf seinem eigenen Tablet zu sehen.\n\n"
             + "Ein Zug\n"

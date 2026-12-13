@@ -397,7 +397,7 @@ public class GameEngine {
             if (cfg.maxBuy > 0 && boughtThisTurn + qty > cfg.maxBuy)
                 throw new RuleException("Pro Zug darfst du höchstens " + cfg.maxBuy + " Aktien kaufen. Du kannst noch "
                         + (cfg.maxBuy - boughtThisTurn) + " kaufen.");
-            if (bank[company] < qty) throw new RuleException("Die Bank hat nur noch " + bank[company] + " Aktien von " + names[company] + ".");
+            if (cfg.bankShares > 0 && bank[company] < qty) throw new RuleException("Die Bank hat nur noch " + bank[company] + " Aktien von " + names[company] + ".");
             int cost = qty * price;
             if (cost > p.cash) throw new RuleException("Dein Geld reicht nicht. Du brauchst " + cost + ", hast aber " + p.cash + ".");
             p.cash -= cost;
@@ -750,7 +750,7 @@ public class GameEngine {
             n.put(names[i]);
             pr.put(prices[i]);
             lp.put(lastPrices[i]);
-            bk.put(secret ? -1 : bank[i]);
+            bk.put(secret || cfg.bankShares <= 0 ? -1 : bank[i]);
         }
         v.put("names", n);
         v.put("prices", pr);

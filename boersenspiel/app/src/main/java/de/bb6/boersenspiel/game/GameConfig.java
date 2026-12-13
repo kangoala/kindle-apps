@@ -10,7 +10,7 @@ public class GameConfig {
     public int startPrice = 100;
     public int handSize = 5;
     public int cardLimit = 30;       // Spiel endet nach so vielen ausgespielten Karten
-    public int bankShares = 60;      // Aktien pro Firma in der Bank
+    public int bankShares = 0;       // Aktien pro Firma in der Bank (0 = unbegrenzt)
     public boolean useKurs = true;
     public boolean useWahl = true;
     public boolean useDoppel = true;
@@ -29,7 +29,7 @@ public class GameConfig {
         o.put("startPrice", startPrice);
         o.put("handSize", handSize);
         o.put("cardLimit", cardLimit);
-        o.put("bankShares", bankShares);
+        o.put("bankStock", bankShares);
         o.put("useKurs", useKurs);
         o.put("useWahl", useWahl);
         o.put("useDoppel", useDoppel);
@@ -52,7 +52,7 @@ public class GameConfig {
         g.startPrice = o.optInt("startPrice", g.startPrice);
         g.handSize = o.optInt("handSize", g.handSize);
         g.cardLimit = o.optInt("cardLimit", g.cardLimit);
-        g.bankShares = o.optInt("bankShares", g.bankShares);
+        g.bankShares = o.optInt("bankStock", g.bankShares); // alter Schlüssel "bankShares" (fest 60) wird bewusst ignoriert
         g.useKurs = o.optBoolean("useKurs", g.useKurs);
         g.useWahl = o.optBoolean("useWahl", g.useWahl);
         g.useDoppel = o.optBoolean("useDoppel", g.useDoppel);
@@ -80,6 +80,8 @@ public class GameConfig {
         if (handSize < 1) handSize = 1;
         if (riskPct < 1 || riskPct > 90) riskPct = 25;
         if (cardLimit < 1) cardLimit = 1;
+        if (bankShares < 0) bankShares = 0;
+        if (maxBuy < 0) maxBuy = 0;
         for (int i = 0; i < 4; i++) {
             if (names[i] == null || names[i].trim().isEmpty()) names[i] = "Firma " + (i + 1);
             names[i] = names[i].trim();

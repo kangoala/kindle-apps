@@ -259,6 +259,61 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         };
     }
 
+    /** Nächster Wert: unbegrenzt(0) → 10 … 100 (10er), … 1000 (50er), … 10.000 (500er) → unbegrenzt. */
+    public static int limitNext(int v, boolean up) {
+        if (up) {
+            if (v <= 0) return 10;
+            if (v >= 10000) return 0;
+            int step = v < 100 ? 10 : v < 1000 ? 50 : 500;
+            return (v / step + 1) * step;
+        }
+        if (v <= 0) return 10000;
+        if (v <= 10) return 0;
+        int step = v <= 100 ? 10 : v <= 1000 ? 50 : 500;
+        return ((v - 1) / step) * step;
+    }
+
+    private IntGetter limitStepper(LinearLayout parent, String label, int value) {
+        LinearLayout row = Ui.hbox(this);
+        row.addView(Ui.text(this, label, 17, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final int[] v = {Math.max(0, Math.min(10000, value))};
+        final TextView val = Ui.text(this, "", 19, Ui.GOLD, true);
+        val.setGravity(Gravity.CENTER);
+        final Runnable show = new Runnable() {
+            @Override
+            public void run() {
+                val.setText(v[0] == 0 ? "unbegrenzt" : String.format(java.util.Locale.GERMANY, "%,d", v[0]));
+            }
+        };
+        show.run();
+        Button minus = Ui.smallButton(this, "−", Ui.PANEL_LIGHT);
+        Button plus = Ui.smallButton(this, "+", Ui.PANEL_LIGHT);
+        minus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                v[0] = limitNext(v[0], false);
+                show.run();
+            }
+        });
+        plus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View x) {
+                v[0] = limitNext(v[0], true);
+                show.run();
+            }
+        });
+        row.addView(minus);
+        row.addView(val, new LinearLayout.LayoutParams(Ui.dp(this, 110), -2));
+        row.addView(plus);
+        parent.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        return new IntGetter() {
+            @Override
+            public int get() {
+                return v[0];
+            }
+        };
+    }
+
     private CheckBox check(LinearLayout parent, String label, boolean on) {
         CheckBox cb = new CheckBox(this);
         cb.setText(label);
@@ -349,7 +404,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
 
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Kaufen & Bezahlen", 17, Ui.TEXT, true));
-        final IntGetter maxBuy = stepper(right, "Höchstens … Aktien kaufen pro Zug", cfg.maxBuy, 0, 100, 5, " Stück", "unbegrenzt");
+        final IntGetter bankStock = limitStepper(right, "Aktienvorrat der Bank je Firma", cfg.bankShares);
+        final IntGetter maxBuy = limitStepper(right, "Höchstens … Aktien kaufen pro Zug", cfg.maxBuy);
         final CheckBox forced = check(right, "Notverkauf: Fällt ein Kurs unter 10 und reicht das Geld nicht, wählt der Spieler, welche anderen Aktien er verkauft", cfg.forcedSale);
 
         right.addView(Ui.spacer(this, 10));
@@ -400,6 +456,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.riskPct = pcts[ri >= 0 && ri < pcts.length ? ri : 1];
                 cfg.secrecy = Math.max(0, secrecy.getCheckedRadioButtonId() - 2000);
                 cfg.maxBuy = maxBuy.get();
+                cfg.bankShares = bankStock.get();
                 cfg.forcedSale = forced.isChecked();
                 for (int i = 0; i < 4; i++) cfg.names[i] = firms[i].getText().toString();
                 cfg.sanitize();
@@ -534,6 +591,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             left.addView(Ui.text(this, "Startkapital " + Ui.money(cfg.startCash) + " · " + cfg.handSize + " Handkarten\n"
                     + "Spielende nach " + cfg.cardLimit + " ausgespielten Karten\nKarten: " + k
                     + "\nAktienbestände: " + GameConfig.secrecyText(cfg.secrecy)
+                    + "\nAktienvorrat der Bank: " + (cfg.bankShares > 0 ? cfg.bankShares + " je Firma" : "unbegrenzt")
                     + "\nKauf pro Zug: " + (cfg.maxBuy > 0 ? "höchstens " + cfg.maxBuy + " Aktien" : "unbegrenzt")
                     + " · Notverkauf: " + (cfg.forcedSale ? "ja" : "nein") + "\nFirmen: "
                     + TextUtils.join(", ", cfg.names), 15, Ui.TEXT, false));
