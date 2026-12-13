@@ -303,11 +303,11 @@ public final class Game {
     // ------------------------------------------------------------ Speichern / Übertragen
 
     public JSONObject toJson() throws JSONException {
-        return toJsonFor(-1);
+        return toJsonFor(null);
     }
 
-    /** viewer = Spielernummer, deren Karten sichtbar sind; -1 = alles (Speichern / ein Tablet). */
-    public JSONObject toJsonFor(int viewer) throws JSONException {
+    /** visible = Spieler, deren Karten mitgeschickt werden; null = alle (Speichern / ein Tablet). */
+    public JSONObject toJsonFor(boolean[] visible) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("names", new JSONArray(java.util.Arrays.asList(names)));
         JSONArray comp = new JSONArray();
@@ -329,7 +329,7 @@ public final class Game {
         JSONArray cs = new JSONArray(), fs = new JSONArray();
         for (int p = 0; p < names.length; p++) {
             JSONArray c = new JSONArray();
-            boolean show = viewer < 0 || viewer == p || phase == OVER;
+            boolean show = visible == null || visible[p] || phase == OVER;
             for (int t : cards.get(p)) c.put(show ? t : -1);
             cs.put(c);
             fs.put(new JSONArray(found.get(p)));

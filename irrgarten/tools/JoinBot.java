@@ -20,7 +20,7 @@ public class JoinBot {
                 ui.execute(r);
             }
         };
-        s[0] = Session.join(addr, "Robo", "bot-device", poster);
+        s[0] = Session.join(addr, new String[]{"Robo"}, "bot-device", poster);
         s[0].setListener(new Session.Listener() {
             public void onMessage(String t) {
                 System.out.println("MSG " + t);
@@ -29,12 +29,12 @@ public class JoinBot {
             public void onChanged() {
                 Game g = s[0].view();
                 System.out.println("CHANGED status=" + s[0].status() + " lobby=" + s[0].lobbyNames()
-                        + (g == null ? "" : " phase=" + g.phase + " current=" + g.current + " me=" + s[0].me()));
+                        + (g == null ? "" : " phase=" + g.phase + " current=" + g.current ));
                 if (g == null) return;
                 StringBuilder cards = new StringBuilder();
                 for (int p = 0; p < g.players(); p++) cards.append(g.cards.get(p)).append(' ');
                 System.out.println("  sichtbare Karten: " + cards);
-                if (g.current != s[0].me() || g.phase == Game.OVER) return;
+                if (!s[0].isMine(g.current) || g.phase == Game.OVER) return;
                 String key = g.phase + "/" + g.turns + "/" + g.pushCount;
                 if (key.equals(lastKey[0])) return;
                 lastKey[0] = key;
