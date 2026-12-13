@@ -114,6 +114,9 @@ public class MainActivity extends Activity implements Link.Observer {
                 link.startDemo(this, secs, 100);
             } else if (demo.equals("seed")) {
                 seedExamples();
+                if (root != null) show(screen);
+            } else if (demo.equals("stop")) {
+                link.disconnect("Test beendet");
             }
         }
     }
@@ -315,35 +318,53 @@ public class MainActivity extends Activity implements Link.Observer {
         return AutoExport.miles(this) ? "mph" : "km/h";
     }
 
+    private boolean wasRecording;
+
+    private static void set(TextView t, CharSequence s) {
+        if (!s.toString().equals(t.getText().toString())) t.setText(s);
+    }
+
     @Override
     public void onLinkChanged() {
         boolean on = link.connected;
+        boolean rec = link.isRecording();
+        if (rec != wasRecording) {
+            wasRecording = rec;
+            // Training beendet oder begonnen: Startseite neu aufbauen (Anzahl der Trainings)
+            if (screen == Screen.HOME && statusView != null) {
+                show(Screen.HOME);
+                return;
+            }
+        }
         if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (statusView != null) {
             String s = on ? "● " + link.status + " – " + link.deviceName()
                     : "○ " + link.status + "\nTablet per USB-Kabel an die Konsole anschließen.";
-            statusView.setText(s);
-            statusView.setBackground(Ui.round(on ? Ui.GREEN : Ui.PANEL_LIGHT, Ui.dp(this, 10)));
+            set(statusView, s);
+            if (statusView.getTag() != Boolean.valueOf(on)) {
+                statusView.setTag(on);
+                statusView.setBackground(Ui.round(on ? Ui.GREEN : Ui.PANEL_LIGHT, Ui.dp(this, 10)));
+            }
         }
         StreamData d = link.last;
         if (stateView != null) {
-            stateView.setText(d == null ? (on ? "Warte auf Daten der Konsole …" : "")
+            set(stateView, d == null ? (on ? "Warte auf Daten der Konsole …" : "")
                     : "Konsole: " + d.stateText());
-            recView.setText(link.isRecording() ? "● Aufnahme läuft" : "");
+            set(recView, link.isRecording() ? "● Aufnahme läuft" : "");
         }
         if (tiles != null) {
             if (d == null) {
-                for (TextView t : tiles) t.setText("–");
+                for (TextView t : tiles) set(t, "–");
             } else {
-                tiles[0].setText(duration(d.elapsedSeconds));
-                tiles[1].setText(String.format(Locale.GERMANY, "%.2f %s", d.distance, km()));
-                tiles[2].setText(String.format(Locale.GERMANY, "%.1f %s", d.speed, kmh()));
-                tiles[3].setText(d.heartRate > 0 ? d.heartRate + " ♥" : "–");
-                tiles[4].setText(d.calories + " kcal");
-                tiles[5].setText(String.format(Locale.GERMANY, "%.1f %%", d.incline));
-                tiles[6].setText(String.valueOf(d.level));
-                tiles[7].setText(String.valueOf(d.watts));
+                set(tiles[0], duration(d.elapsedSeconds));
+                set(tiles[1], String.format(Locale.GERMANY, "%.2f %s", d.distance, km()));
+                set(tiles[2], String.format(Locale.GERMANY, "%.1f %s", d.speed, kmh()));
+                set(tiles[3], d.heartRate > 0 ? d.heartRate + " ♥" : "–");
+                set(tiles[4], d.calories + " kcal");
+                set(tiles[5], String.format(Locale.GERMANY, "%.1f %%", d.incline));
+                set(tiles[6], String.valueOf(d.level));
+                set(tiles[7], String.valueOf(d.watts));
             }
         }
         if (logView != null) logView.setText(tail(link.logText(), 400));

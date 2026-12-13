@@ -20,6 +20,8 @@ adb shell settings put system user_rotation 0; sleep 2
 shot 05_kurz_vor_ende 10
 sleep 8
 shot 06_nach_training 2
+# Laufende Anzeige stoppen, sonst kann das Testwerkzeug nicht tippen
+adb shell am start -n $PKG/.MainActivity --es demo stop; shot 06b_getrennt 3
 tap "Meine Trainings"; shot 07_liste 2
 tap "Laufband"; shot 08_einzelansicht 2
 adb shell input swipe 300 900 300 200; shot 09_einzelansicht_unten 1
@@ -29,6 +31,7 @@ adb shell input keyevent 4; sleep 1
 # Beispieldaten und weitere Bildschirme
 adb shell am start -n $PKG/.MainActivity --es demo seed; sleep 3
 tap "Meine Trainings"; shot 10_liste_beispiele 2
+adb shell input swipe 300 1500 300 100; adb shell input swipe 300 1500 300 100; sleep 1
 tap "Als Tabelle"; shot 11_tabelle_gespeichert 2
 adb shell input keyevent 4; sleep 1
 adb shell input keyevent 4; sleep 1
