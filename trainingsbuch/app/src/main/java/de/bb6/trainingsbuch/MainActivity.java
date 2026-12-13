@@ -498,8 +498,8 @@ public class MainActivity extends Activity implements Link.Observer {
                 }
             }
             TextView sum = Ui.text(this, String.format(Locale.GERMANY,
-                    "Letzte 30 Tage: %d Trainings · %s Std. · %.1f %s · %d kcal",
-                    n, duration(secs).replaceAll(":\\d\\d$", ""), dist * f(), km(), cal), 16, Ui.TEXT, false);
+                    "Letzte 30 Tage: %d Trainings · %s · %.1f %s · %d kcal",
+                    n, duration(secs).replaceAll(":\\d\\d$", "") + (secs >= 3600 ? " Std." : " Min."), dist * f(), km(), cal), 16, Ui.TEXT, false);
             int p = Ui.dp(this, 10);
             sum.setPadding(p, p, p, p);
             sum.setBackground(Ui.round(Ui.PANEL_LIGHT, Ui.dp(this, 8)));
