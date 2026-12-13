@@ -2,7 +2,7 @@
 # Wird in GitHub Actions im Emulator (Android 7.1, Tablet 1200x1920) ausgeführt.
 set -x
 mkdir -p shots
-shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
+shot() { sleep "${2:-2}"; timeout 30 adb exec-out screencap -p > "shots/$1.png"; }
 tap() { python3 boersenspiel/tools/tap.py "$1"; }
 PKG=de.bb6.boersenspiel
 adb install -r Boersenspiel.apk
