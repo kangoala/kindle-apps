@@ -837,6 +837,8 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             playersBox.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 5), 0, 0));
         }
 
+        // Im WLAN-Spiel kommt mit jeder Nachricht ein neuer Spielstand: Brett immer auf den aktuellen setzen
+        board.setGame(game, this);
         board.setShowAll(game.phase == Game.OVER);
         board.invalidate();
 
