@@ -214,13 +214,21 @@ public class Game {
         return l == 1 ? "gemütlich" : "schlau";
     }
 
+    /** Name im Akkusativ Einzahl (der Hase → den Hasen). */
+    public static String acc(int type) {
+        return type == 1 ? "Hasen" : NAME[type];
+    }
+
     public static String animalWord(int type, int count) {
         return count == 1 ? NAME[type] : PLURAL[type];
     }
 
     public static String article(int type) {
-        // ein Küken, ein Schwein, ein Schaf, ein Pferd, ein Kamel; eine Katze, Ziege, Kuh; ein Hase, ein Hund
+        // Immer im Akkusativ benutzt: ein Küken/Schaf/…, eine Katze/Ziege/Kuh, einen Hasen/Hund
         switch (type) {
+            case 1:
+            case 3:
+                return "einen";
             case 2:
             case 5:
             case 7:
@@ -275,7 +283,7 @@ public class Game {
         highBid = 0;
         highBidder = -1;
         bidSerial++;
-        String txt = names[p] + " versteigert " + article(card) + " " + NAME[card] + " (Wert " + VALUE[card] + ").";
+        String txt = names[p] + " versteigert " + article(card) + " " + acc(card) + " (Wert " + VALUE[card] + ").";
         if (card == PIG) {
             int b = BONUS[Math.min(pigs, BONUS.length - 1)];
             pigs++;
@@ -298,7 +306,7 @@ public class Game {
         highBid = amount;
         highBidder = p;
         bidSerial++;
-        message = names[p] + " bietet " + amount + " Taler für " + article(card) + " " + NAME[card] + ".";
+        message = names[p] + " bietet " + amount + " Taler für " + article(card) + " " + acc(card) + ".";
         return null;
     }
 
@@ -306,7 +314,7 @@ public class Game {
         if (phase != AUCTION || p != current) return "Nur der Versteigerer kann zuschlagen.";
         if (highBidder < 0) {
             animals[p][card]++;
-            String txt = "Niemand hat geboten – " + names[p] + " bekommt " + article(card) + " " + NAME[card] + " umsonst.";
+            String txt = "Niemand hat geboten – " + names[p] + " bekommt " + article(card) + " " + acc(card) + " umsonst.";
             addLog(txt);
             card = -1;
             endTurn(txt);
@@ -325,12 +333,12 @@ public class Game {
             payer = p;
             payee = highBidder;
             buyer = p;
-            message = names[p] + " kauft " + article(card) + " " + NAME[card] + " selbst und zahlt " + highBid + " Taler an " + names[highBidder] + ".";
+            message = names[p] + " kauft " + article(card) + " " + acc(card) + " selbst und zahlt " + highBid + " Taler an " + names[highBidder] + ".";
         } else {
             payer = highBidder;
             payee = p;
             buyer = highBidder;
-            message = names[highBidder] + " kauft " + article(card) + " " + NAME[card] + " für " + highBid + " Taler.";
+            message = names[highBidder] + " kauft " + article(card) + " " + acc(card) + " für " + highBid + " Taler.";
         }
         amount = highBid;
         phase = PAY;
@@ -346,7 +354,7 @@ public class Game {
         Collections.sort(money[payee]);
         animals[buyer][card]++;
         int paid = sum(cards);
-        String txt = names[buyer] + " kauft " + article(card) + " " + NAME[card] + " für " + amount + " Taler"
+        String txt = names[buyer] + " kauft " + article(card) + " " + acc(card) + " für " + amount + " Taler"
                 + (payer == current ? " (selbst gekauft)." : ".");
         addLog(txt);
         note[payer] = "Du hast " + cards.size() + " Geldkarte" + (cards.size() == 1 ? "" : "n") + " (" + paid + " Taler) an " + names[payee] + " gegeben.";
