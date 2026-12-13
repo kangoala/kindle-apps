@@ -23,6 +23,15 @@ shot 06_nach_training 2
 adb shell am start -n $PKG/.MainActivity --es demo stop; shot 06b_getrennt 3
 tap "Meine Trainings"; shot 07_liste 2
 tap "Laufband"; shot 08_einzelansicht 2
+# Diagramm-Ansicht
+tap "Diagramm groß"; shot 08b_diagramm 2
+adb shell input swipe 500 700 520 700 600; shot 08c_diagramm_finger 1
+tap "Watt"; sleep 1; tap "Steigung"; shot 08d_diagramm_mehr_kurven 2
+tap "aus"; shot 08e_diagramm_ungeglaettet 2
+adb shell settings put system user_rotation 1; shot 08f_diagramm_quer 4
+adb shell input swipe 900 400 920 400 600; shot 08g_diagramm_quer_finger 1
+adb shell settings put system user_rotation 0; sleep 3
+adb shell input keyevent 4; sleep 1
 adb shell input swipe 300 1500 300 100; shot 09_einzelansicht_unten 1
 adb shell input swipe 300 1500 300 100; sleep 1
 tap "Verlauf als Tabelle"; shot 09b_verlauf_erlaubnis 2
@@ -43,6 +52,31 @@ tap "Einheit: km"; shot 11c_meilen 2
 tap "Meine Trainings"; shot 11d_liste_meilen 2
 adb shell input keyevent 4; sleep 1
 tap "Einheit: Meilen"; sleep 1
+# Alte LFconnect-Daten übernehmen (Test-Sicherung mit 40 erfundenen Trainings, 1 gelöscht)
+python3 trainingsbuch/tools/make_test_backup.py lfconnect.ab
+adb push lfconnect.ab /sdcard/Download/lfconnect.ab
+tap "Meine Trainings"; sleep 1
+adb shell input swipe 300 1500 300 100; adb shell input swipe 300 1500 300 100; sleep 1
+tap "Alte Trainings"; shot 16_import_frage 2
+tap "Datei auswählen"; shot 16b_dateiauswahl 4
+adb shell input keyevent 4; sleep 2
+adb shell am start -n $PKG/.MainActivity --es import /sdcard/Download/lfconnect.ab; shot 17_import_fertig 4
+tap "OK"; shot 17b_liste_nach_import 2
+adb shell am start -n $PKG/.MainActivity --es import /sdcard/Download/lfconnect.ab; shot 17c_import_nochmal 4
+tap "OK"; sleep 1
+adb shell input keyevent 4; sleep 1
+# Übersicht
+tap "Übersicht"; shot 18_uebersicht_woche 2
+tap "Monat"; shot 18b_uebersicht_monat 2
+tap "Strecke"; shot 18c_monat_strecke 2
+tap "Jahr"; shot 18d_jahr_strecke 2
+tap "Tag"; sleep 1; tap "Dauer"; shot 18e_tag_dauer 2
+tap "früher"; shot 18f_tag_frueher 2
+tap "Woche"; sleep 1
+adb shell input tap 300 760; shot 18g_woche_ausgewaehlt 2
+adb shell settings put system user_rotation 1; shot 18h_uebersicht_quer 4
+adb shell settings put system user_rotation 0; sleep 3
+adb shell input keyevent 4; sleep 1
 tap "Von Hand"; shot 12_von_hand 2
 adb shell input keyevent 4; sleep 1
 tap "Hilfe"; shot 13_hilfe 2

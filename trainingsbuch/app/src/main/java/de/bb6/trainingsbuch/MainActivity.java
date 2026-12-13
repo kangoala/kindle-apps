@@ -30,23 +30,33 @@ import android.widget.Toast;
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import de.bb6.trainingsbuch.proto.StreamData;
+import de.bb6.trainingsbuch.ui.BarChart;
 import de.bb6.trainingsbuch.ui.Chart;
+import de.bb6.trainingsbuch.ui.SeriesChart;
 import de.bb6.trainingsbuch.ui.Ui;
 
 public class MainActivity extends Activity implements Link.Observer {
     private static final String ACTION_PERMISSION = "de.bb6.trainingsbuch.USB_ERLAUBNIS";
     private static final int REQ_STORAGE = 7;
+    private static final int REQ_IMPORT = 8;
 
-    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP}
+    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS}
 
     private Screen screen = Screen.HOME;
     private long detailId;
+    private Screen detailBack = Screen.LIST;
+    // Diagramm-Ansicht: eingeschaltete Kurven (Bits) und Glättung in Sekunden
+    private int graphMask = 1 | 2 | 4;
+    private int graphSmooth = 5;
+    // Übersicht
+    private int statsPeriod = Stats.WEEK, statsMetric = 0, statsPage = 0, statsSel = -1;
     private FrameLayout root;
     private final Link link = Link.get();
 
@@ -85,8 +95,8 @@ public class MainActivity extends Activity implements Link.Observer {
         IntentFilter f = new IntentFilter(ACTION_PERMISSION);
         f.addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED);
         registerReceiver(usbReceiver, f);
-        handleIntent(getIntent());
         show(Screen.HOME);
+        handleIntent(getIntent());
     }
 
     @Override
@@ -117,6 +127,27 @@ public class MainActivity extends Activity implements Link.Observer {
                 if (root != null) show(screen);
             } else if (demo.equals("stop")) {
                 link.disconnect("Test beendet");
+            }
+        }
+        String imp = i.getStringExtra("import");
+        if (imp != null) {
+            i.removeExtra("import");
+            try {
+                startImport(new java.io.FileInputStream(imp));
+            } catch (Exception e) {
+                toast("Datei nicht lesbar: " + e.getMessage());
+            }
+        }
+        String open = i.getStringExtra("open");
+        if (open != null && root != null) {
+            i.removeExtra("open");
+            if (open.equals("stats")) show(Screen.STATS);
+            else if (open.startsWith("graph")) {
+                List<Workout> all = Store.all(this);
+                if (!all.isEmpty()) {
+                    detailId = all.get(0).id;
+                    show(Screen.GRAPH);
+                }
             }
         }
     }
@@ -194,6 +225,12 @@ public class MainActivity extends Activity implements Link.Observer {
             case HELP:
                 v = buildHelp();
                 break;
+            case GRAPH:
+                v = buildGraph();
+                break;
+            case STATS:
+                v = buildStats();
+                break;
             default:
                 v = buildHome();
         }
@@ -204,10 +241,16 @@ public class MainActivity extends Activity implements Link.Observer {
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK && screen != Screen.HOME) {
-            show(screen == Screen.DETAIL ? Screen.LIST : Screen.HOME);
+            back();
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    private void back() {
+        if (screen == Screen.DETAIL) show(detailBack);
+        else if (screen == Screen.GRAPH) show(Screen.DETAIL);
+        else show(Screen.HOME);
     }
 
     private LinearLayout page(String title, boolean back) {
@@ -217,7 +260,7 @@ public class MainActivity extends Activity implements Link.Observer {
         LinearLayout head = Ui.hbox(this);
         if (back) {
             Button b = Ui.button(this, "‹ Zurück", Ui.PANEL_LIGHT);
-            b.setOnClickListener(x -> show(screen == Screen.DETAIL ? Screen.LIST : Screen.HOME));
+            b.setOnClickListener(x -> back());
             head.addView(b);
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
             lp.rightMargin = Ui.dp(this, 12);
@@ -278,9 +321,20 @@ public class MainActivity extends Activity implements Link.Observer {
         v.addView(grid, Ui.fillWidth(this, 8));
 
         int count = Store.all(this).size();
+        LinearLayout r1 = Ui.hbox(this);
         Button list = Ui.button(this, "Meine Trainings (" + count + ")", Ui.ACCENT);
         list.setOnClickListener(x -> show(Screen.LIST));
-        v.addView(list, Ui.fillWidth(this, 14));
+        Button stats = Ui.button(this, "Übersicht", Ui.GREEN);
+        stats.setOnClickListener(x -> {
+            statsPage = 0;
+            statsSel = -1;
+            show(Screen.STATS);
+        });
+        LinearLayout.LayoutParams l0 = Ui.weight(1);
+        l0.rightMargin = Ui.dp(this, 8);
+        r1.addView(list, l0);
+        r1.addView(stats, Ui.weight(1));
+        v.addView(r1, Ui.fillWidth(this, 14));
 
         LinearLayout r2 = Ui.hbox(this);
         Button manual = Ui.button(this, "Von Hand eintragen", Ui.BLUE);
@@ -434,6 +488,9 @@ public class MainActivity extends Activity implements Link.Observer {
             }
         }));
         v.addView(csv, Ui.fillWidth(this, 16));
+        Button imp = Ui.button(this, "Alte Trainings aus LFconnect übernehmen", Ui.PANEL_LIGHT);
+        imp.setOnClickListener(x -> askImport());
+        v.addView(imp, Ui.fillWidth(this, 10));
         return scroll(v);
     }
 
@@ -453,6 +510,7 @@ public class MainActivity extends Activity implements Link.Observer {
         r.setClickable(true);
         r.setOnClickListener(x -> {
             detailId = w.id;
+            detailBack = screen;
             show(Screen.DETAIL);
         });
         return r;
@@ -494,7 +552,11 @@ public class MainActivity extends Activity implements Link.Observer {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 200));
             lp.topMargin = Ui.dp(this, 4);
             ch.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
+            ch.setOnClickListener(x -> show(Screen.GRAPH));
             v.addView(ch, lp);
+            Button big = Ui.button(this, "Diagramm groß anzeigen", Ui.ACCENT);
+            big.setOnClickListener(x -> show(Screen.GRAPH));
+            v.addView(big, Ui.fillWidth(this, 8));
         }
 
         Map<String, String> sm = w.summary();
@@ -546,6 +608,307 @@ public class MainActivity extends Activity implements Link.Observer {
         b.setPadding(0, p, 0, p);
         g.addView(a);
         g.addView(b);
+    }
+
+    // ---------- Diagramm-Ansicht ----------
+
+    private static final String[] GRAPH_NAMES = {"Puls", "Tempo", "U/min", "Watt", "Steigung", "Stufe"};
+    private static final int PURPLE = android.graphics.Color.parseColor("#B07CE8");
+
+    private List<SeriesChart.Series> graphSeries() {
+        SeriesChart.Series[] all = {
+                new SeriesChart.Series(1, "Puls", Ui.RED, "", 1, 0, true),
+                new SeriesChart.Series(2, "Tempo", Ui.BLUE, kmh(), 0.1 * f(), 1, false),
+                new SeriesChart.Series(6, "U/min", Ui.GREEN, "", 1, 0, false),
+                new SeriesChart.Series(5, "Watt", Ui.YELLOW, "W", 1, 0, false),
+                new SeriesChart.Series(3, "Steigung", Ui.ACCENT, "%", 0.1, 1, false),
+                new SeriesChart.Series(4, "Stufe", PURPLE, "", 1, 0, false)};
+        List<SeriesChart.Series> out = new ArrayList<>();
+        for (int i = 0; i < all.length; i++) if ((graphMask & (1 << i)) != 0) out.add(all[i]);
+        return out;
+    }
+
+    private View buildGraph() {
+        Workout w = Store.find(this, detailId);
+        LinearLayout v = page("Diagramm", true);
+        if (w == null) {
+            v.addView(Ui.text(this, "Nicht gefunden.", 18, Ui.MUTED, false));
+            return v;
+        }
+        v.addView(Ui.text(this, dayFmt.format(new Date(w.start)) + " Uhr  ·  " + w.device + "  ·  "
+                + duration(w.durationSec) + " Min.", 16, Ui.TEXT, true), Ui.fillWidth(this, 6));
+        // Welche Größen hat das Training überhaupt?
+        boolean[] has = new boolean[GRAPH_NAMES.length];
+        int[] cols = {1, 2, 6, 5, 3, 4};
+        for (int[] s : w.samples) {
+            for (int i = 0; i < cols.length; i++) if (cols[i] < s.length && s[cols[i]] != 0) has[i] = true;
+        }
+        SeriesChart ch = new SeriesChart(this, w.samples);
+        ch.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        lp.topMargin = Ui.dp(this, 8);
+        v.addView(ch, lp);
+        v.addView(Ui.text(this, "Mit dem Finger über das Diagramm fahren, um die genauen Werte zu sehen. "
+                + "Jede Kurve hat ihren eigenen Maßstab (links die erste, rechts die zweite eingeschaltete).",
+                14, Ui.MUTED, false), Ui.fillWidth(this, 6));
+
+        boolean wide = getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp;
+        GridLayout g = new GridLayout(this);
+        int nCols = wide ? 6 : 3;
+        g.setColumnCount(nCols);
+        int[] colors = {Ui.RED, Ui.BLUE, Ui.GREEN, Ui.YELLOW, Ui.ACCENT, PURPLE};
+        int m = Ui.dp(this, 3);
+        for (int i = 0; i < GRAPH_NAMES.length; i++) {
+            final int bit = 1 << i;
+            boolean on = (graphMask & bit) != 0;
+            Button b = Ui.button(this, (on ? "✓ " : "") + GRAPH_NAMES[i], on ? colors[i] : Ui.PANEL_LIGHT);
+            b.setMinHeight(Ui.dp(this, 44));
+            b.setMinimumHeight(Ui.dp(this, 44));
+            if (!has[i]) b.setAlpha(0.45f);
+            b.setOnClickListener(x -> {
+                graphMask ^= bit;
+                show(Screen.GRAPH);
+            });
+            GridLayout.LayoutParams gl = new GridLayout.LayoutParams(GridLayout.spec(i / nCols, 1f), GridLayout.spec(i % nCols, 1f));
+            gl.width = 0;
+            gl.setMargins(m, m, m, m);
+            g.addView(b, gl);
+        }
+        v.addView(g, Ui.fillWidth(this, 6));
+
+        LinearLayout r = Ui.hbox(this);
+        r.addView(Ui.text(this, "Glätten:", 16, Ui.MUTED, false));
+        int[] opts = {1, 5, 30, 60};
+        String[] names = {"aus", "5 s", "30 s", "1 min"};
+        for (int i = 0; i < opts.length; i++) {
+            final int o = opts[i];
+            Button b = Ui.button(this, names[i], graphSmooth == o ? Ui.BLUE : Ui.PANEL_LIGHT);
+            b.setMinHeight(Ui.dp(this, 44));
+            b.setMinimumHeight(Ui.dp(this, 44));
+            b.setOnClickListener(x -> {
+                graphSmooth = o;
+                show(Screen.GRAPH);
+            });
+            LinearLayout.LayoutParams bl = Ui.weight(1);
+            bl.leftMargin = Ui.dp(this, 6);
+            r.addView(b, bl);
+        }
+        v.addView(r, Ui.fillWidth(this, 4));
+        ch.setSeries(graphSeries(), graphSmooth);
+        return v;
+    }
+
+    // ---------- Übersicht ----------
+
+    private static final String[] METRIC_NAMES = {"Dauer", "Strecke", "Kalorien", "Anzahl"};
+
+    private View buildStats() {
+        LinearLayout v = page("Übersicht", true);
+        List<Workout> all = Store.all(this);
+        LinearLayout pr = Ui.hbox(this);
+        for (int i = 0; i < Stats.PERIOD_NAMES.length; i++) {
+            final int p = i;
+            Button b = Ui.button(this, Stats.PERIOD_NAMES[i], statsPeriod == i ? Ui.ACCENT : Ui.PANEL_LIGHT);
+            b.setOnClickListener(x -> {
+                statsPeriod = p;
+                statsPage = 0;
+                statsSel = -1;
+                show(Screen.STATS);
+            });
+            LinearLayout.LayoutParams bl = Ui.weight(1);
+            if (i > 0) bl.leftMargin = Ui.dp(this, 6);
+            pr.addView(b, bl);
+        }
+        v.addView(pr, Ui.fillWidth(this, 10));
+        LinearLayout mr = Ui.hbox(this);
+        for (int i = 0; i < METRIC_NAMES.length; i++) {
+            final int mIdx = i;
+            Button b = Ui.button(this, METRIC_NAMES[i], statsMetric == i ? Ui.BLUE : Ui.PANEL_LIGHT);
+            b.setMinHeight(Ui.dp(this, 44));
+            b.setMinimumHeight(Ui.dp(this, 44));
+            b.setOnClickListener(x -> {
+                statsMetric = mIdx;
+                show(Screen.STATS);
+            });
+            LinearLayout.LayoutParams bl = Ui.weight(1);
+            if (i > 0) bl.leftMargin = Ui.dp(this, 6);
+            mr.addView(b, bl);
+        }
+        v.addView(mr, Ui.fillWidth(this, 6));
+
+        List<Stats.Bucket> bs = Stats.buckets(all, statsPeriod, statsPage);
+        if (statsSel < 0 || statsSel >= bs.size()) statsSel = bs.size() - 1;
+        double[] vals = new double[bs.size()];
+        String[] labels = new String[bs.size()];
+        for (int i = 0; i < bs.size(); i++) {
+            vals[i] = metric(bs.get(i));
+            labels[i] = bs.get(i).label;
+        }
+        String unit = statsMetric == 0 ? (statsPeriod >= Stats.MONTH ? "Stunden" : "Minuten")
+                : statsMetric == 1 ? km() : statsMetric == 2 ? "kcal" : "Trainings";
+        LinearLayout nav = Ui.hbox(this);
+        Button older = Ui.button(this, "‹ früher", Ui.PANEL_LIGHT);
+        older.setEnabled(Stats.hasOlder(all, bs));
+        older.setOnClickListener(x -> {
+            statsPage++;
+            statsSel = -1;
+            show(Screen.STATS);
+        });
+        Button newer = Ui.button(this, "später ›", Ui.PANEL_LIGHT);
+        newer.setEnabled(statsPage > 0);
+        newer.setOnClickListener(x -> {
+            statsPage--;
+            statsSel = -1;
+            show(Screen.STATS);
+        });
+        TextView mid = Ui.text(this, METRIC_NAMES[statsMetric] + " in " + unit, 16, Ui.TEXT, true);
+        mid.setGravity(Gravity.CENTER);
+        nav.addView(older);
+        nav.addView(mid, Ui.weight(1));
+        nav.addView(newer);
+        v.addView(nav, Ui.fillWidth(this, 10));
+
+        BarChart bc = new BarChart(this);
+        bc.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
+        boolean wide = getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, wide ? 220 : 280));
+        lp.topMargin = Ui.dp(this, 6);
+        v.addView(bc, lp);
+
+        LinearLayout detail = Ui.vbox(this);
+        v.addView(detail, Ui.fillWidth(this, 10));
+        int dec = statsMetric == 1 || (statsMetric == 0 && statsPeriod >= Stats.MONTH) ? 1 : 0;
+        bc.setData(vals, labels, dec, Ui.GREEN, statsSel, i -> {
+            statsSel = i;
+            fillBucket(detail, bs.get(i));
+        });
+        fillBucket(detail, bs.get(statsSel));
+
+        // Summe über den ganzen sichtbaren Zeitraum
+        Stats.Bucket total = new Stats.Bucket();
+        for (Stats.Bucket b : bs) for (Workout w : b.workouts) totalAdd(total, w);
+        TextView sum = Ui.text(this, "Gesamter Zeitraum (" + bs.get(0).label + " bis " + bs.get(bs.size() - 1).label + "):\n"
+                + bucketText(total), 15, Ui.MUTED, false);
+        v.addView(sum, Ui.fillWidth(this, 14));
+        if (all.isEmpty()) {
+            v.addView(Ui.text(this, "Noch keine Trainings gespeichert.", 17, Ui.MUTED, false), Ui.fillWidth(this, 10));
+        }
+        return scroll(v);
+    }
+
+    private static void totalAdd(Stats.Bucket b, Workout w) {
+        b.workouts.add(w);
+        b.count++;
+        b.seconds += w.durationSec;
+        b.calories += w.calories;
+        b.km += w.distance;
+    }
+
+    private double metric(Stats.Bucket b) {
+        switch (statsMetric) {
+            case 0:
+                return statsPeriod >= Stats.MONTH ? Math.round(b.seconds / 360.0) / 10.0 : Math.round(b.seconds / 60.0);
+            case 1:
+                return Math.round(b.km * f() * 10) / 10.0;
+            case 2:
+                return b.calories;
+            default:
+                return b.count;
+        }
+    }
+
+    private String bucketText(Stats.Bucket b) {
+        if (b.count == 0) return "kein Training";
+        StringBuilder sb = new StringBuilder();
+        sb.append(b.count).append(b.count == 1 ? " Training" : " Trainings");
+        sb.append("  ·  ").append(duration(b.seconds).replaceAll(":\\d\\d$", "")).append(b.seconds >= 3600 ? " Std." : " Min.");
+        if (b.km > 0) sb.append("  ·  ").append(String.format(Locale.GERMANY, "%.1f %s", b.km * f(), km()));
+        if (b.calories > 0) sb.append("  ·  ").append(String.format(Locale.GERMANY, "%,d kcal", b.calories));
+        if (b.avgHr() > 0) sb.append("  ·  Puls Ø ").append(b.avgHr());
+        return sb.toString();
+    }
+
+    private void fillBucket(LinearLayout box, Stats.Bucket b) {
+        box.removeAllViews();
+        TextView head = Ui.text(this, b.title, 18, Ui.YELLOW, true);
+        box.addView(head);
+        box.addView(Ui.text(this, bucketText(b), 16, Ui.TEXT, false), Ui.fillWidth(this, 2));
+        int shown = 0;
+        for (int i = b.workouts.size() - 1; i >= 0 && shown < 31; i--, shown++) {
+            box.addView(row(b.workouts.get(i)), Ui.fillWidth(this, 6));
+        }
+    }
+
+    // ---------- Alte Daten übernehmen ----------
+
+    private void askImport() {
+        new AlertDialog.Builder(this)
+                .setTitle("Alte Trainings übernehmen")
+                .setMessage("So kommen die Trainings aus der LFconnect-App (z. B. vom Motorola-Handy) herüber:\n\n"
+                        + "1. Am PC eine Sicherung der LFconnect-App machen (Anleitung unter „Hilfe“). "
+                        + "Dabei kein Passwort eingeben.\n"
+                        + "2. Die Datei lfconnect.ab auf dieses Tablet kopieren, z. B. in den Ordner Download.\n"
+                        + "3. Hier auf „Datei auswählen“ tippen und die Datei antippen.\n\n"
+                        + "Übernommen werden Datum, Gerät, Dauer, Strecke, Kalorien und Puls. "
+                        + "Trainings, die schon da sind, werden nicht doppelt angelegt.")
+                .setPositiveButton("Datei auswählen", (d, i) -> pickImportFile())
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void pickImportFile() {
+        Intent i = new Intent(Build.VERSION.SDK_INT >= 19 ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_GET_CONTENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_IMPORT);
+        } catch (Exception e) {
+            try {
+                Intent g = new Intent(Intent.ACTION_GET_CONTENT);
+                g.addCategory(Intent.CATEGORY_OPENABLE);
+                g.setType("*/*");
+                startActivityForResult(g, REQ_IMPORT);
+            } catch (Exception e2) {
+                info("Keine Dateiauswahl", "Auf diesem Tablet gibt es keine Dateiauswahl. Bitte die Datei "
+                        + "lfconnect.ab in den Ordner Download legen und mir Bescheid geben.");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            startImport(getContentResolver().openInputStream(data.getData()));
+        } catch (Exception e) {
+            info("Fehler", "Die Datei ließ sich nicht öffnen: " + e.getMessage());
+        }
+    }
+
+    private void startImport(java.io.InputStream in) {
+        android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, "Bitte warten", "Trainings werden übernommen …", true);
+        new Thread(() -> {
+            Importer.Result r = Importer.run(getApplicationContext(), in);
+            runOnUiThread(() -> {
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                if (isFinishing()) return;
+                if (r.error != null) {
+                    info("Übernahme nicht möglich", r.error);
+                    return;
+                }
+                SimpleDateFormat df = new SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY);
+                String span = r.found > 0 ? "\n\nZeitraum: " + df.format(new Date(r.first)) + " bis " + df.format(new Date(r.last)) : "";
+                info("Fertig", r.found == 0 ? "In der Datei stehen keine Trainings."
+                        : r.imported + " Trainings übernommen"
+                        + (r.skipped > 0 ? ", " + r.skipped + " waren schon vorhanden." : ".") + span);
+                if (r.imported > 0) AutoExport.run(this);
+                show(Screen.LIST);
+            });
+        }, "Import").start();
     }
 
     // ---------- Von Hand eintragen ----------
@@ -666,7 +1029,22 @@ public class MainActivity extends Activity implements Link.Observer {
                 + "• Trainings werden nur auf diesem Tablet gespeichert. Mit „Als Tabelle speichern“ landet eine Excel-Tabelle im Ordner Download.\n"
                 + "• Zeigt die Konsole Meilen, oben auf der Startseite „Einheit“ umstellen.\n"
                 + "• Klappt etwas nicht: „Verbindungsprotokoll“ → „Protokoll speichern“ und die Datei schicken.\n"
-                + "• „Probelauf“ im Protokoll zeigt mit einer nachgebauten Konsole, wie ein Training aussieht.";
+                + "• „Probelauf“ im Protokoll zeigt mit einer nachgebauten Konsole, wie ein Training aussieht.\n\n"
+                + "Diagramme\n\n"
+                + "• In einem Training auf „Diagramm groß anzeigen“ tippen. Unten lassen sich Puls, Tempo, U/min, Watt, "
+                + "Steigung und Stufe ein- und ausschalten. Mit dem Finger über das Diagramm fahren zeigt die Werte.\n"
+                + "• „Übersicht“ auf der Startseite zeigt Säulen je Tag, Woche, Monat oder Jahr. Eine Säule antippen "
+                + "zeigt die Trainings dieses Zeitraums.\n\n"
+                + "Alte Trainings aus LFconnect übernehmen (z. B. vom Motorola-Handy)\n\n"
+                + "1. Am Handy USB-Debugging einschalten und das Handy per USB an den PC stecken.\n"
+                + "2. Am PC im Terminal eingeben:\n"
+                + "   adb backup -f lfconnect.ab com.lf.lfconnect.basic\n"
+                + "3. Am Handy erscheint „Vollständige Sicherung“. Kein Passwort eingeben, auf „Meine Daten sichern“ tippen.\n"
+                + "4. Die Datei lfconnect.ab auf dieses Tablet kopieren, z. B. mit\n"
+                + "   adb push lfconnect.ab /sdcard/Download/\n"
+                + "5. Hier unter „Meine Trainings“ ganz unten „Alte Trainings aus LFconnect übernehmen“ antippen "
+                + "und die Datei auswählen.\n"
+                + "Die LFconnect-App auf dem Handy bleibt dabei unverändert.";
         v.addView(Ui.text(this, t, 17, Ui.TEXT, false), Ui.fillWidth(this, 10));
         v.addView(Ui.text(this, "Version " + BuildConfig.VERSION_NAME + " · Diese App ist eine eigene Entwicklung "
                 + "und stammt nicht vom Hersteller der Konsole.", 14, Ui.MUTED, false), Ui.fillWidth(this, 16));
