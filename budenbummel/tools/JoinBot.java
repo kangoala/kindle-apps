@@ -33,6 +33,15 @@ public class JoinBot {
                 Game g = s[0].view();
                 System.out.println("CHANGED status=" + s[0].status() + " lobby=" + s[0].lobbyEntries().size()
                         + (g == null ? "" : " phase=" + g.phase + " current=" + g.current + " money=" + Arrays.toString(g.money)));
+                if (!s[0].isConnected() && !s[0].wasRejected()) {
+                    // wie die App: nach kurzer Pause selbst neu verbinden
+                    try {
+                        Thread.sleep(4000);
+                    } catch (InterruptedException ignored) {
+                    }
+                    if (!s[0].isConnected()) s[0].connect();
+                    return;
+                }
                 if (g == null || g.phase == Game.OVER || !s[0].isMine(g.current)) return;
                 String key = g.turns + "/" + g.phase + "/" + g.message.hashCode();
                 if (key.equals(lastKey[0])) return;

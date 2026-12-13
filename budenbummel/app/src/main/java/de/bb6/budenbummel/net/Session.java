@@ -467,13 +467,17 @@ public class Session {
         JSONArray comp = lobby.optJSONArray("comp");
         JSONArray dev = lobby.optJSONArray("dev");
         String host = lobby.optString("host");
+        List<String> tablets = new ArrayList<>();
+        tablets.add(host);
         for (int i = 0; a != null && i < a.length(); i++) {
             String d = dev != null ? dev.optString(i) : "";
             String extra;
             if (comp != null && comp.optBoolean(i)) extra = "🤖 Computer (" + (lobby.optInt("ai") == 1 ? "schlau" : "gemütlich") + ")";
-            else if (d.equals(host)) extra = "am Gastgeber-Tablet";
-            else if (d.equals(myDevice)) extra = "an diesem Tablet";
-            else extra = "eigenes Tablet";
+            else if (d.equals(host)) extra = "Tablet 1 (Gastgeber" + (myDevice.equals(host) ? ", dieses Tablet)" : ")");
+            else {
+                if (!tablets.contains(d)) tablets.add(d);
+                extra = "Tablet " + (tablets.indexOf(d) + 1) + (d.equals(myDevice) ? " (dieses Tablet)" : "");
+            }
             r.add(new String[]{a.optString(i), extra});
         }
         return r;

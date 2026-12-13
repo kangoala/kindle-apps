@@ -402,7 +402,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 right.addView(Ui.spacer(a, 12));
                 right.addView(Ui.text(a, "Spielende:", 18, Ui.TEXT, true));
                 final int[] rounds = {0, 10, 15, 20, 30};
-                String[] labels = {"wenn jemand pleite ist", "10 R.", "15 R.", "20 R.", "30 R."};
+                String[] labels = {"bei Pleite", "10 R.", "15 R.", "20 R.", "30 R."};
                 int sel = 0;
                 for (int i = 0; i < rounds.length; i++) if (rounds[i] == setupRounds) sel = i;
                 right.addView(choiceRow(labels, sel, new Pick() {
@@ -711,7 +711,8 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         buyBtn.setVisibility(mine && game.phase == Game.BUY ? View.VISIBLE : View.GONE);
         if (game.phase == Game.BUY) buyBtn.setText("Kaufen für " + Game.taler(Board.price(game.pos[cur])));
         skipBtn.setVisibility(mine && game.phase == Game.BUY ? View.VISIBLE : View.GONE);
-        cardBtn.setVisibility(mine && game.phase == Game.CARD ? View.VISIBLE : View.GONE);
+        // Die Karte erscheint groß in der Mitte – dort ist auch der Knopf.
+        cardBtn.setVisibility(View.GONE);
         doneBtn.setVisibility(mine && game.phase == Game.DONE ? View.VISIBLE : View.GONE);
         int next = (cur + 1) % game.players();
         doneBtn.setText("Weiter ➜ " + game.names[next] + " ist dran");
@@ -973,9 +974,26 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         showLobby();
     }
 
+    private boolean retryScheduled;
+
+    /** Verbindung zum Gastgeber verloren: alle paar Sekunden selbst neu versuchen. */
+    private void autoReconnect() {
+        if (session == null || session.isHost || session.isConnected() || session.wasRejected() || retryScheduled) return;
+        retryScheduled = true;
+        final Session s = session;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                retryScheduled = false;
+                if (s == session && !s.isConnected() && !s.wasRejected()) s.connect();
+            }
+        }, 4000);
+    }
+
     @Override
     public void onChanged() {
         if (session == null) return;
+        autoReconnect();
         Game v = session.view();
         if (v != null) {
             game = v;

@@ -2,7 +2,7 @@
 # Wird in GitHub Actions im Emulator (Tablet) ausgeführt.  Aufruf: screens.sh [kurz]
 set -x
 mkdir -p shots
-shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
+shot() { sleep "${2:-2}"; adb shell screencap -p /sdcard/s.png; adb pull /sdcard/s.png "shots/$1.png" >/dev/null 2>&1; }
 tap() { python3 budenbummel/tools/tap.py "$1" 3; }
 PKG=de.bb6.budenbummel
 adb install -r Budenbummel.apk
