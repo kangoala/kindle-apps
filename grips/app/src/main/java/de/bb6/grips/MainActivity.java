@@ -285,7 +285,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         FrameLayout center = new FrameLayout(this);
-        center.addView(box, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        center.addView(box, new FrameLayout.LayoutParams(Ui.dp(this, 600), -2, Gravity.CENTER));
         sv.addView(center);
         root.addView(sv);
     }
@@ -829,6 +829,19 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             }
             box.addView(row, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 10)));
         }
+        addDemoButton(box);
+    }
+
+    private void addDemoButton(LinearLayout box) {
+        if (!demo) return;
+        Button test = Ui.smallButton(this, "Test-Antwort", Color.DKGRAY);
+        test.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                testMove();
+            }
+        });
+        box.addView(test, Ui.margins(Ui.lp(Ui.dp(this, 200), -2), 0, Ui.dp(this, 4), 0, Ui.dp(this, 8)));
     }
 
     private void showQuestion() {
@@ -977,6 +990,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 body.addView(centered("Weiter geht es, wenn " + who + " auf „Weiter“ tippt.", 15, INK_MUTED, false));
             }
         }
+        addDemoButton(box);
     }
 
     private void showOver() {

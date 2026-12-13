@@ -23,7 +23,7 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo stone; shot 10_demo 5
 for i in 1 2 3 4 5 6; do
   tap "Test-Zug"; shot 11_frage_$i 1
-  tap "Test-Zug"; shot 12_ergebnis_$i 1
+  tap "Test-Antwort"; shot 12_ergebnis_$i 1
   tap "Weiter"; shot 13_weiter_$i 1
   tap "Würfeln"; shot 14_wurf_$i 1
 done
@@ -37,13 +37,14 @@ adb shell am start -n $PKG/.MainActivity --es demo open; sleep 5
 tap "Test-Zug"; shot 20_offen_frage 1
 tap "Lösung zeigen"; shot 21_offen_loesung 1
 tap "Richtig"; shot 22_offen_ergebnis 1
+tap "Weiter"; shot 23_offen_weiter 1
 
 # Finalfrage
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo final; sleep 5
 tap "Test-Zug"; shot 30_final_thema 1
 tap "Natur"; shot 31_finalfrage 1
-tap "Test-Zug"; shot 32_final_richtig 1
+tap "Test-Antwort"; shot 32_final_richtig 1
 tap "Weiter"; shot 33_sieg 1
 
 # WLAN-Spiel: Gastgeber im Emulator, Test-Mitspieler „Robo“ vom PC aus
@@ -56,7 +57,7 @@ tap "Spiel starten"; shot 41_wlan_spiel 3
 for i in 1 2 3 4 5 6; do
   tap "Würfeln"; shot 42_wurf_$i 1
   tap "Test-Zug"; shot 43_zug_$i 1
-  tap "Test-Zug"; shot 44_antwort_$i 1
+  tap "Test-Antwort"; shot 44_antwort_$i 1
   tap "Weiter"
   shot 45_robo_$i 8
 done
