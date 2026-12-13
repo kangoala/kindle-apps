@@ -8,7 +8,7 @@ try:
     root = ET.fromstring(xml[xml.index("<?xml"):] if "<?xml" in xml else xml)
 except Exception:
     print("-"); sys.exit(0)
-nodes = list(root.iter("node"))
+nodes = sorted(root.iter("node"), key=lambda n: n.get("clickable") != "true")  # Knöpfe zuerst
 for want in sys.argv[1:]:
     for n in nodes:
         t = (n.get("text") or "") + " " + (n.get("content-desc") or "")

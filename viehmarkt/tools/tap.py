@@ -10,7 +10,8 @@ for attempt in range(6):
     except Exception:
         time.sleep(1)
         continue
-    for n in root.iter("node"):
+    nodes = sorted(root.iter("node"), key=lambda n: n.get("clickable") != "true")  # Knöpfe zuerst
+    for n in nodes:
         t = (n.get("text") or "") + " " + (n.get("content-desc") or "")
         if want.lower() in t.lower():
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))

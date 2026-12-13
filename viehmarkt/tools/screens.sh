@@ -36,7 +36,7 @@ tap "Geldkarte 50"; tap "Geldkarte 20"; shot 23_anna_gewaehlt 1
 tap "Verdeckt hinlegen"; shot 24_tablet_an_ben 2
 tap "Ich bin Ben"; shot 25_ben_antwortet 1
 tap "Geldkarte 20"; tap "Geldkarte 10"; shot 26_ben_gewaehlt 1
-tap "dagegenbieten"; shot 27_ergebnis 2
+tap "Verdeckt dagegenbieten"; shot 27_ergebnis 2
 shot 28_danach 5
 
 # Spielende
