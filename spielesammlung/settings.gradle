@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // Spiegel von Maven Central bei Google: Maven Central lehnt GitHub-Bauten manchmal ab (Fehler 429)
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,6 +11,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Spiegel von Maven Central bei Google: Maven Central lehnt GitHub-Bauten manchmal ab (Fehler 429)
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }
