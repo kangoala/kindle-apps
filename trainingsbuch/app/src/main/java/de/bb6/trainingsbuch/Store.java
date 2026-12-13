@@ -82,23 +82,73 @@ public final class Store {
     public static File exportCsv(Context c, boolean miles) throws IOException {
         StringBuilder sb = new StringBuilder();
         String unit = miles ? "Meilen" : "km";
+        double f = miles ? AutoExport.KM_TO_MILES : 1.0;
         sb.append("Datum;Uhrzeit;Gerät;Quelle;Dauer (min);Strecke (").append(unit)
-                .append(");Kalorien;Puls Durchschnitt;Puls max;Tempo Durchschnitt;Höhe/Stufen;Notiz\n");
+                .append(");Kalorien;Puls Durchschnitt;Puls max;Tempo Durchschnitt (" + (miles ? "mph" : "km/h") + ");U/min Durchschnitt;Höhe/Stufen;Notiz\n");
         SimpleDateFormat d = new SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY);
         SimpleDateFormat t = new SimpleDateFormat("HH:mm", Locale.GERMANY);
         for (Workout w : all(c)) {
             Date date = new Date(w.start);
             sb.append(d.format(date)).append(';').append(t.format(date)).append(';')
                     .append(clean(w.device)).append(';').append(clean(w.source)).append(';')
-                    .append(dec(w.durationSec / 60.0)).append(';').append(dec(w.distance)).append(';')
+                    .append(dec(w.durationSec / 60.0)).append(';').append(dec(w.distance * f)).append(';')
                     .append(w.calories).append(';').append(w.avgHr).append(';').append(w.maxHr).append(';')
-                    .append(dec(w.avgSpeed)).append(';').append(w.climbed).append(';')
+                    .append(dec(w.avgSpeed * f)).append(';').append(w.avgRpm).append(';').append(w.climbed).append(';')
                     .append(clean(w.note)).append('\n');
         }
-        File f = new File(downloads(), "Trainingsbuch.csv");
         // Mit BOM, damit Excel die Umlaute richtig anzeigt
-        write(f, "﻿" + sb);
-        return f;
+        return writeSomewhere(c, "Trainingsbuch.csv", "\uFEFF" + sb);
+    }
+
+    /**
+     * Verlauf eines Trainings als Tabelle: Mittelwerte über Abschnitte von {@code step} Sekunden
+     * (Puls, Tempo, Steigung, Stufe, Watt, U/min), Strecke und Kalorien jeweils am Abschnittsende.
+     */
+    public static File exportSeries(Context c, Workout w, boolean miles, int step) throws IOException {
+        double f = miles ? AutoExport.KM_TO_MILES : 1.0;
+        String du = miles ? "Meilen" : "km", su = miles ? "mph" : "km/h";
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("Training vom ").append(new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMANY).format(new Date(w.start)))
+                .append(" – ").append(clean(w.device)).append(" – Mittelwerte je ").append(step).append(" Sekunden\n");
+        sb.append("Zeit (s);Zeit (min:s);Puls;Tempo (").append(su).append(");Steigung (%);Stufe;Watt;U/min;Strecke (")
+                .append(du).append(");Kalorien\n");
+        int i = 0;
+        List<int[]> sm = w.samples;
+        while (i < sm.size()) {
+            int bucket = (Math.max(sm.get(i)[0], 1) - 1) / step;
+            int end = (bucket + 1) * step;
+            double hr = 0, spd = 0, inc = 0, lvl = 0, watt = 0, rpm = 0;
+            int n = 0, nHr = 0;
+            int[] last = sm.get(i);
+            while (i < sm.size() && (Math.max(sm.get(i)[0], 1) - 1) / step == bucket) {
+                int[] x = sm.get(i);
+                if (x[1] > 0) {
+                    hr += x[1];
+                    nHr++;
+                }
+                spd += x[2];
+                inc += x[3];
+                lvl += x[4];
+                watt += x[5];
+                rpm += x[6];
+                n++;
+                last = x;
+                i++;
+            }
+            int t = Math.min(end, last[0]);
+            sb.append(t).append(';').append(String.format(Locale.GERMANY, "%d:%02d", t / 60, t % 60)).append(';')
+                    .append(nHr > 0 ? String.valueOf(Math.round(hr / nHr)) : "").append(';')
+                    .append(dec(spd / n / 10.0 * f)).append(';')
+                    .append(dec(inc / n / 10.0)).append(';')
+                    .append(dec(lvl / n)).append(';')
+                    .append(Math.round(watt / n)).append(';')
+                    .append(Math.round(rpm / n)).append(';')
+                    .append(dec(last[7] / 100.0 * f)).append(';')
+                    .append(last[8]).append('\n');
+        }
+        String name = "Trainingsbuch-Verlauf-"
+                + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.GERMANY).format(new Date(w.start)) + ".csv";
+        return writeSomewhere(c, name, sb.toString());
     }
 
     public static File exportLog(Context c, String text) throws IOException {

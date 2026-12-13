@@ -236,7 +236,7 @@ public class MainActivity extends Activity implements Link.Observer {
 
     // ---------- Startseite ----------
 
-    private static final String[] TILE_NAMES = {"Zeit", "Strecke", "Tempo", "Puls", "Kalorien", "Steigung", "Stufe", "Watt"};
+    private static final String[] TILE_NAMES = {"Zeit", "Strecke", "Tempo", "Puls", "Kalorien", "U/min", "Steigung", "Stufe", "Watt"};
 
     private View buildHome() {
         LinearLayout v = page("Trainingsbuch", false);
@@ -255,7 +255,7 @@ public class MainActivity extends Activity implements Link.Observer {
 
         GridLayout grid = new GridLayout(this);
         boolean wide = getResources().getConfiguration().screenWidthDp > getResources().getConfiguration().screenHeightDp;
-        int cols = wide ? 4 : 2;
+        int cols = wide ? 5 : 3;
         grid.setColumnCount(cols);
         tiles = new TextView[TILE_NAMES.length];
         int m = Ui.dp(this, 5);
@@ -266,7 +266,7 @@ public class MainActivity extends Activity implements Link.Observer {
             t.setGravity(Gravity.CENTER_HORIZONTAL);
             TextView name = Ui.text(this, TILE_NAMES[i], 15, Ui.MUTED, false);
             name.setGravity(Gravity.CENTER);
-            tiles[i] = Ui.text(this, "–", wide ? 30 : 34, Ui.TEXT, true);
+            tiles[i] = Ui.text(this, "–", wide ? 28 : 26, Ui.TEXT, true);
             tiles[i].setGravity(Gravity.CENTER);
             t.addView(name);
             t.addView(tiles[i]);
@@ -308,6 +308,10 @@ public class MainActivity extends Activity implements Link.Observer {
         r3.addView(unit, Ui.weight(1));
         v.addView(r3, Ui.fillWidth(this, 8));
         return scroll(v);
+    }
+
+    private double f() {
+        return AutoExport.factor(this);
     }
 
     private String km() {
@@ -358,13 +362,14 @@ public class MainActivity extends Activity implements Link.Observer {
                 for (TextView t : tiles) set(t, "–");
             } else {
                 set(tiles[0], duration(d.elapsedSeconds));
-                set(tiles[1], String.format(Locale.GERMANY, "%.2f %s", d.distance, km()));
-                set(tiles[2], String.format(Locale.GERMANY, "%.1f %s", d.speed, kmh()));
+                set(tiles[1], String.format(Locale.GERMANY, "%.2f %s", d.distance * f(), km()));
+                set(tiles[2], String.format(Locale.GERMANY, "%.1f %s", d.speed * f(), kmh()));
                 set(tiles[3], d.heartRate > 0 ? d.heartRate + " ♥" : "–");
                 set(tiles[4], d.calories + " kcal");
-                set(tiles[5], String.format(Locale.GERMANY, "%.1f %%", d.incline));
-                set(tiles[6], String.valueOf(d.level));
-                set(tiles[7], String.valueOf(d.watts));
+                set(tiles[5], String.valueOf(d.rpm));
+                set(tiles[6], String.format(Locale.GERMANY, "%.1f %%", d.incline));
+                set(tiles[7], String.valueOf(d.level));
+                set(tiles[8], String.valueOf(d.watts));
             }
         }
         if (logView != null) logView.setText(tail(link.logText(), 400));
@@ -411,7 +416,7 @@ public class MainActivity extends Activity implements Link.Observer {
             }
             TextView sum = Ui.text(this, String.format(Locale.GERMANY,
                     "Letzte 30 Tage: %d Trainings · %s Std. · %.1f %s · %d kcal",
-                    n, duration(secs).replaceAll(":\\d\\d$", ""), dist, km(), cal), 16, Ui.TEXT, false);
+                    n, duration(secs).replaceAll(":\\d\\d$", ""), dist * f(), km(), cal), 16, Ui.TEXT, false);
             int p = Ui.dp(this, 10);
             sum.setPadding(p, p, p, p);
             sum.setBackground(Ui.round(Ui.PANEL_LIGHT, Ui.dp(this, 8)));
@@ -440,7 +445,7 @@ public class MainActivity extends Activity implements Link.Observer {
         r.addView(Ui.text(this, dayFmt.format(new Date(w.start)) + "  ·  " + w.device, 17, Ui.TEXT, true));
         StringBuilder sb = new StringBuilder();
         sb.append(duration(w.durationSec)).append(" Min.");
-        if (w.distance > 0) sb.append("  ·  ").append(String.format(Locale.GERMANY, "%.2f %s", w.distance, km()));
+        if (w.distance > 0) sb.append("  ·  ").append(String.format(Locale.GERMANY, "%.2f %s", w.distance * f(), km()));
         if (w.calories > 0) sb.append("  ·  ").append(w.calories).append(" kcal");
         if (w.avgHr > 0) sb.append("  ·  Puls Ø ").append(w.avgHr);
         if (!"Konsole".equals(w.source)) sb.append("  ·  ").append(w.source);
@@ -474,17 +479,18 @@ public class MainActivity extends Activity implements Link.Observer {
         GridLayout g = new GridLayout(this);
         g.setColumnCount(2);
         addPair(g, "Dauer", duration(w.durationSec) + " Min.");
-        addPair(g, "Strecke", String.format(Locale.GERMANY, "%.2f %s", w.distance, km()));
+        addPair(g, "Strecke", String.format(Locale.GERMANY, "%.2f %s", w.distance * f(), km()));
         addPair(g, "Kalorien", w.calories + " kcal");
         addPair(g, "Puls", w.avgHr > 0 ? "Ø " + w.avgHr + " · max " + w.maxHr : "–");
-        addPair(g, "Tempo", w.avgSpeed > 0 ? String.format(Locale.GERMANY, "Ø %.1f · max %.1f %s", w.avgSpeed, w.maxSpeed, kmh()) : "–");
+        addPair(g, "Tempo", w.avgSpeed > 0 ? String.format(Locale.GERMANY, "Ø %.1f · max %.1f %s", w.avgSpeed * f(), w.maxSpeed * f(), kmh()) : "–");
+        if (w.avgRpm > 0) addPair(g, "U/min", "Ø " + w.avgRpm + " · max " + w.maxRpm);
         if (w.climbed > 0) addPair(g, "Höhe/Stufen", String.valueOf(w.climbed));
         if (!TextUtils.isEmpty(w.note)) addPair(g, "Notiz", w.note);
         v.addView(g, Ui.fillWidth(this, 8));
 
         if (w.samples.size() > 1) {
-            v.addView(Ui.text(this, "Verlauf:  rot = Puls,  blau = Tempo", 15, Ui.MUTED, false), Ui.fillWidth(this, 12));
-            Chart ch = new Chart(this, w.samples, kmh());
+            v.addView(Ui.text(this, "Verlauf:  rot = Puls,  blau = Tempo,  grün = U/min", 15, Ui.MUTED, false), Ui.fillWidth(this, 12));
+            Chart ch = new Chart(this, w.samples, kmh(), f());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 200));
             lp.topMargin = Ui.dp(this, 4);
             ch.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
@@ -501,6 +507,20 @@ public class MainActivity extends Activity implements Link.Observer {
                 if (val != null && !val.isEmpty()) addPair(g2, kv[1], val);
             }
             v.addView(g2, Ui.fillWidth(this, 4));
+        }
+
+        if (w.samples.size() > 1) {
+            Button series = Ui.button(this, "Verlauf als Tabelle speichern (5-Sekunden-Mittel)", Ui.BLUE);
+            series.setOnClickListener(x -> withStorage(() -> {
+                try {
+                    File file = Store.exportSeries(this, w, AutoExport.miles(this), 5);
+                    info("Gespeichert", "Der Verlauf liegt jetzt auf dem Tablet unter:\n\n" + shortPath(file)
+                            + "\n\nDie Datei lässt sich mit Excel oder LibreOffice Calc öffnen und als Diagramm darstellen.");
+                } catch (Exception e) {
+                    toast("Fehler: " + e.getMessage());
+                }
+            }));
+            v.addView(series, Ui.fillWidth(this, 18));
         }
 
         Button del = Ui.button(this, "Training löschen", Ui.RED);
@@ -560,7 +580,7 @@ public class MainActivity extends Activity implements Link.Observer {
             w.source = "von Hand";
             w.device = devices[dev[0]];
             w.durationSec = (int) Math.round(Workout.num(min.getText().toString()) * 60);
-            w.distance = Workout.num(dist.getText().toString());
+            w.distance = Workout.num(dist.getText().toString()) / f(); // intern immer km
             w.calories = (int) Math.round(Workout.num(cal.getText().toString()));
             w.avgHr = (int) Math.round(Workout.num(hr.getText().toString()));
             w.maxHr = w.avgHr;
@@ -702,7 +722,8 @@ public class MainActivity extends Activity implements Link.Observer {
                 double spd = 6 + 3 * Math.sin(Math.PI * ph) + (k % 2);
                 int hr = (int) (100 + 50 * Math.sin(Math.PI * ph * 0.9) + 4 * Math.sin(t / 30.0));
                 dist += spd / 3600;
-                w.addSample(t, hr, spd, ph > 0.5 ? 3 : 1, 3 + (int) (ph * 5), 100 + (int) (spd * 8));
+                w.addSample(t, hr, spd, ph > 0.5 ? 3 : 1, 3 + (int) (ph * 5), 100 + (int) (spd * 8),
+                        (int) (60 + spd * 4), dist, t / 9);
             }
             w.durationSec = dur;
             w.distance = Math.round(dist * 100) / 100.0;

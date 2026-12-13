@@ -25,20 +25,33 @@ public final class Workout {
     public int maxHr;
     public double avgSpeed;
     public double maxSpeed;
+    public int avgRpm;
+    public int maxRpm;
     public String note = "";
     public String resultXml = "";
 
-    /** Messpunkte: je Sekunde Zeit, Puls, Tempo×10, Steigung×10, Stufe, Watt. */
+    /** Messpunkte je Sekunde: Zeit, Puls, Tempo×10, Steigung×10, Stufe, Watt, U/min, Strecke×100 (km), Kalorien. */
+    public static final int FIELDS = 9;
     public final List<int[]> samples = new ArrayList<>();
 
     // nur zur Berechnung während der Aufzeichnung
     long hrSum;
     int hrCount;
     double speedSum;
+    long rpmSum;
+    int rpmCount;
     int speedCount;
 
-    public void addSample(int t, int hr, double speed, double incline, int level, int watts) {
-        samples.add(new int[]{t, hr, (int) Math.round(speed * 10), (int) Math.round(incline * 10), level, watts});
+    public void addSample(int t, int hr, double speed, double incline, int level, int watts,
+                          int rpm, double distKm, int cal) {
+        samples.add(new int[]{t, hr, (int) Math.round(speed * 10), (int) Math.round(incline * 10), level, watts,
+                rpm, (int) Math.round(distKm * 100), cal});
+        if (rpm > 0) {
+            rpmSum += rpm;
+            rpmCount++;
+            avgRpm = (int) Math.round((double) rpmSum / rpmCount);
+            if (rpm > maxRpm) maxRpm = rpm;
+        }
         if (hr > 0) {
             hrSum += hr;
             hrCount++;
@@ -100,6 +113,8 @@ public final class Workout {
         o.put("maxHr", maxHr);
         o.put("avgSpeed", avgSpeed);
         o.put("maxSpeed", maxSpeed);
+        o.put("avgRpm", avgRpm);
+        o.put("maxRpm", maxRpm);
         o.put("note", note);
         o.put("resultXml", resultXml);
         JSONArray arr = new JSONArray();
@@ -126,6 +141,8 @@ public final class Workout {
         w.maxHr = o.optInt("maxHr");
         w.avgSpeed = o.optDouble("avgSpeed", 0);
         w.maxSpeed = o.optDouble("maxSpeed", 0);
+        w.avgRpm = o.optInt("avgRpm");
+        w.maxRpm = o.optInt("maxRpm");
         w.note = o.optString("note", "");
         w.resultXml = o.optString("resultXml", "");
         JSONArray arr = o.optJSONArray("samples");
@@ -133,8 +150,8 @@ public final class Workout {
             for (int i = 0; i < arr.length(); i++) {
                 JSONArray r = arr.optJSONArray(i);
                 if (r == null) continue;
-                int[] s = new int[6];
-                for (int k = 0; k < 6 && k < r.length(); k++) s[k] = r.optInt(k);
+                int[] s = new int[FIELDS];
+                for (int k = 0; k < FIELDS && k < r.length(); k++) s[k] = r.optInt(k);
                 w.samples.add(s);
             }
         }

@@ -255,7 +255,8 @@ public final class Link implements ConsoleSession.Listener {
                 log("Aufzeichnung gestartet");
             }
             if (current != null && s.elapsedSeconds != lastElapsed) {
-                current.addSample(s.elapsedSeconds, s.heartRate, s.speed, s.incline, s.level, s.watts);
+                current.addSample(s.elapsedSeconds, s.heartRate, s.speed, s.incline, s.level, s.watts,
+                        s.rpm, s.distance, s.calories);
                 current.durationSec = s.elapsedSeconds;
                 current.distance = s.distance;
                 current.calories = s.calories;
@@ -310,7 +311,7 @@ public final class Link implements ConsoleSession.Listener {
             lastSaved = w;
             lastSavedAt = System.currentTimeMillis();
             log("Training gespeichert (" + why + "), " + w.durationSec + " s");
-            AutoExport.run(app);
+            AutoExport.run(app, w);
         } else {
             if (app != null) Store.delete(app, w);
             log("Kurzes Training verworfen (" + why + "), " + w.durationSec + " s");
