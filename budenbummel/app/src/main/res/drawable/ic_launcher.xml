@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#173B47" android:pathData="M20,4h68a16,16 0 0 1 16,16v68a16,16 0 0 1 -16,16h-68a16,16 0 0 1 -16,-16v-68a16,16 0 0 1 16,-16z"/>
+    <!-- Bude -->
+    <path android:fillColor="#FFF4D6" android:pathData="M24,50h60v38h-60z"/>
+    <path android:fillColor="#8A5A2B" android:pathData="M24,84h60v6h-60z"/>
+    <path android:fillColor="#B07A2A" android:pathData="M42,62h24v22h-24z"/>
+    <!-- Markise rot-weiss -->
+    <path android:fillColor="#E04848" android:pathData="M18,34h18v16a9,9 0 0 1 -18,0zM54,34h18v16a9,9 0 0 1 -18,0z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M36,34h18v16a9,9 0 0 1 -18,0zM72,34h18v16a9,9 0 0 1 -18,0z"/>
+    <path android:fillColor="#7A3E12" android:pathData="M16,28h76v8h-76z"/>
+    <!-- Taler -->
+    <path android:fillColor="#FFC94A" android:pathData="M54,16m-10,0a10,10 0 1,0 20,0a10,10 0 1,0 -20,0"/>
+    <path android:fillColor="#B07A2A" android:pathData="M52,10h4v12h-4z"/>
+</vector>

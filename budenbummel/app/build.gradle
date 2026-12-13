@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'de.bb6.budenbummel'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.bb6.budenbummel'
+        // Android 4.4 (Fire OS 4/5 der Kindle-Tablets) wird auch unterstützt
+        minSdk 19
+        //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
+        targetSdk 25
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        // Fester Schlüssel, damit spätere Versionen einfach drüberinstalliert werden können.
+        shared {
+            storeFile file('budenbummel.keystore')
+            storePassword 'budenbummel'
+            keyAlias 'budenbummel'
+            keyPassword 'budenbummel'
+            enableV1Signing true
+            enableV2Signing true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.shared
+        }
+        debug {
+            signingConfig signingConfigs.shared
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
