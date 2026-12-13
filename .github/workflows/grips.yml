@@ -1,0 +1,85 @@
+name: Grips & Glück APK bauen
+
+on:
+  push:
+    paths:
+      - 'grips/**'
+      - '.github/workflows/grips.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: APK bauen
+        run: gradle -p grips assembleRelease --no-daemon --stacktrace
+      - name: APK umbenennen
+        run: cp grips/app/build/outputs/apk/release/app-release.apk Grips.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Grips-APK
+          path: Grips.apk
+      - name: Als Download (Release) bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete grips-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create grips-latest Grips.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Grips & Glück – neueste Version" \
+            --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren."
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: APK holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download grips-latest --repo "$GITHUB_REPOSITORY" -p Grips.apk
+      - name: Test-Mitspieler bauen
+        run: |
+          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir bot
+          W=grips/app/src/main/java/de/bb6/grips
+          javac -d bot -cp json.jar $W/game/*.java $W/net/Connection.java $W/net/Session.java grips/tools/JoinBot.java
+      - name: KVM einschalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator (Android 7.1, 7-Zoll-Tablet) starten und testen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 25
+          target: default
+          arch: x86
+          profile: Nexus 7 2013
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash grips/tools/screens.sh
+      - name: Bilder hochladen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && zip -q ../screens.zip * && cd ..
+          gh release delete grips-screens -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create grips-screens screens.zip --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$(git rev-parse HEAD)" --title "Grips & Glück – Testbilder" --notes "Bildschirmfotos aus dem Emulator"
