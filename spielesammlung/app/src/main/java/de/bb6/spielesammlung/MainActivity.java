@@ -144,6 +144,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        redraw(); // Spaltenzahl an neue Bildschirmbreite anpassen
+    }
+
+    @Override
     public void onBackPressed() {
         if (shownGame != null || showingAbout) showList();
         else super.onBackPressed();
