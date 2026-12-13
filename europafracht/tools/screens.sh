@@ -22,11 +22,13 @@ java -cp bot:json.jar JoinBot 127.0.0.1 400 > shots/bot.log 2>&1 &
 shot 05_lobby 6
 tap "Spiel starten"; shot 06_spiel 3
 for i in 1 2 3 4 5; do
-  tap "Annehmen"; shot 07_angenommen_$i 1
-  tap "Würfeln"; shot 08_gewuerfelt_$i 1
-  tap "Richtung" || tap "Nach " || tap "Stehen bleiben"
+  adb shell input swipe 1500 1050 1500 350; sleep 1
+  tap "^Annehmen"; shot 07_angenommen_$i 1
+  adb shell input swipe 1500 300 1500 1100; sleep 1
+  tap "^🎲"; shot 08_gewuerfelt_$i 1
+  tap "^Nach " || tap "^Richtung" || tap "^Stehen bleiben"
   shot 09_gefahren_$i 2
-  tap "Zug beenden"; shot 10_zug_beendet_$i 1
+  tap "^Zug beenden"; shot 10_zug_beendet_$i 1
   sleep 10; shot 11_bot_zug_$i 1
 done
 tap "Menü"; shot 12_menue 1
@@ -37,12 +39,12 @@ tap "Karte ansehen"; shot 14_karte_ende 2
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo hotseat; shot 20_weitergeben 5
 tap "Ich bin"; shot 21_hotseat_anna 2
-tap "Würfeln"; shot 22_gewuerfelt 1
-tap "Richtung" || tap "Nach " || tap "Stehen bleiben"
+tap "^🎲"; shot 22_gewuerfelt 1
+tap "^Nach " || tap "^Richtung" || tap "^Stehen bleiben"
 shot 23_gefahren 3
-tap "Zug beenden"; shot 24_weitergeben_ben 2
+tap "^Zug beenden"; shot 24_weitergeben_ben 2
 tap "Ich bin"; shot 25_ben 2
-tap "Würfeln"; sleep 1
+tap "^🎲"; sleep 1
 # Auf der Karte tippen (erreichbares Feld wird automatisch gewählt)
 adb shell input tap 500 500; shot 26_karte_getippt 2
 
