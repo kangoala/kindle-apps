@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Alle Konsolen dieses Herstellers melden sich mit diesem Namen als USB-Zubehör -->
+    <usb-accessory manufacturer="Life Fitness" />
+</resources>
