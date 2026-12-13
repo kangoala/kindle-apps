@@ -3,11 +3,11 @@ import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
 
 want = sys.argv[1]
 for attempt in range(int(sys.argv[2]) if len(sys.argv) > 2 else 3):
-    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/u.xml"], capture_output=True)
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/data/local/tmp/u.xml"], capture_output=True)
     # „adb pull“ statt „exec-out“: klappt auch mit Android 4.4
     if os.path.exists("/tmp/u.xml"):
         os.remove("/tmp/u.xml")
-    subprocess.run(["adb", "pull", "/sdcard/u.xml", "/tmp/u.xml"], capture_output=True)
+    subprocess.run(["adb", "pull", "/data/local/tmp/u.xml", "/tmp/u.xml"], capture_output=True)
     try:
         xml = open("/tmp/u.xml", encoding="utf-8", errors="replace").read()
     except OSError:

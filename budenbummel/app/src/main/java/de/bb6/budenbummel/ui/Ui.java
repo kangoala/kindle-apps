@@ -34,11 +34,11 @@ public final class Ui {
             Color.parseColor("#E04848"), // rot
             Color.parseColor("#3A7BD5"), // blau
             Color.parseColor("#F2C230"), // gelb
-            Color.parseColor("#F4F4F4"), // weiß
+            Color.parseColor("#1FB5A8"), // türkis
             Color.parseColor("#A05CC8"), // lila
             Color.parseColor("#F28C28"), // orange
     };
-    public static final String[] PLAYER_COLOR_NAME = {"Rot", "Blau", "Gelb", "Weiß", "Lila", "Orange"};
+    public static final String[] PLAYER_COLOR_NAME = {"Rot", "Blau", "Gelb", "Türkis", "Lila", "Orange"};
 
     public static int dp(Context c, float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.getResources().getDisplayMetrics()));
