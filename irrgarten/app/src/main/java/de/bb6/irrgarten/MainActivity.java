@@ -674,7 +674,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     testMove();
                 }
             });
-            side.addView(test, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+            side.addView(test, 0, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 6)));
         }
 
         ScrollView sv = new ScrollView(this);
