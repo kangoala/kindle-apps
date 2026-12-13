@@ -103,6 +103,13 @@ tap "wechseln"; sleep 1; tap "Papa"; sleep 1
 tap "Von Hand"; shot 12_von_hand 2
 adb shell input keyevent 4; sleep 1
 tap "Hilfe"; shot 13_hilfe 2
+adb shell input swipe 300 1500 300 100; adb shell input swipe 300 1500 300 100; sleep 1
+tap "Nach neuer Version"; shot 13b_update_pruefung 6
+tap "OK"; sleep 1
+tap "Bluetooth-Suche"; shot 13c_bluetooth 2
+tap "Suche starten"; shot 13d_bluetooth_suche 3
+tap "Allow" || tap "Zulassen" || true; shot 13e_bluetooth_erlaubnis 4
+adb shell input keyevent 4; sleep 1
 adb shell input keyevent 4; sleep 1
 tap "Verbindungsprotokoll"; shot 14_protokoll 2
 tap "Protokoll speichern"; shot 15_protokoll_gespeichert 2
@@ -111,5 +118,9 @@ adb shell ls -la /sdcard/Download/ > shots/download_ordner.txt
 adb shell cat /sdcard/Download/Trainingsbuch.csv > shots/Trainingsbuch.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Verlauf-*.csv' > shots/Verlauf.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Protokoll-*.txt' > shots/Protokoll.txt
+# Update-Download testen: lädt die Version von GitHub und öffnet den Installer
+adb shell am start -n $PKG/.MainActivity --es update laden; shot 24_update_laden 3
+shot 24b_installer 10
+adb shell input keyevent 4; sleep 1
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 ls -la shots

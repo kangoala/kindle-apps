@@ -46,8 +46,14 @@ public class MainActivity extends Activity implements Link.Observer {
     private static final String ACTION_PERMISSION = "de.bb6.trainingsbuch.USB_ERLAUBNIS";
     private static final int REQ_STORAGE = 7;
     private static final int REQ_IMPORT = 8;
+    private static final int REQ_BT_ON = 9;
+    private static final int REQ_LOCATION = 10;
+    private BtScan btScan;
+    private LinearLayout btList;
+    private TextView btState;
+    private boolean updateRunning;
 
-    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS, PROFILES, PROGRAMS, PROGRAM_EDIT}
+    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS, PROFILES, PROGRAMS, PROGRAM_EDIT, BLUETOOTH}
 
     private Screen screen = Screen.HOME;
     private long detailId;
@@ -144,6 +150,10 @@ public class MainActivity extends Activity implements Link.Observer {
                 toast("Datei nicht lesbar: " + e.getMessage());
             }
         }
+        if ("laden".equals(i.getStringExtra("update")) && root != null) {
+            i.removeExtra("update");
+            startUpdate(); // Test: neueste Version laden und Installer öffnen
+        }
         String open = i.getStringExtra("open");
         if (open != null && root != null) {
             i.removeExtra("open");
@@ -164,6 +174,7 @@ public class MainActivity extends Activity implements Link.Observer {
         link.addObserver(this);
         checkAccessory();
         onLinkChanged();
+        autoCheckUpdate();
     }
 
     @Override
@@ -246,6 +257,9 @@ public class MainActivity extends Activity implements Link.Observer {
             case PROGRAM_EDIT:
                 v = buildProgramEdit();
                 break;
+            case BLUETOOTH:
+                v = buildBluetooth();
+                break;
             default:
                 v = buildHome();
         }
@@ -266,6 +280,7 @@ public class MainActivity extends Activity implements Link.Observer {
         if (screen == Screen.DETAIL) show(detailBack);
         else if (screen == Screen.GRAPH) show(Screen.DETAIL);
         else if (screen == Screen.PROGRAM_EDIT) show(Screen.PROGRAMS);
+        else if (screen == Screen.BLUETOOTH) show(Screen.HELP);
         else show(Screen.HOME);
     }
 
@@ -300,6 +315,12 @@ public class MainActivity extends Activity implements Link.Observer {
     private View buildHome() {
         LinearLayout v = page("Trainingsbuch", false);
         v.addView(profileButton(), Ui.fillWidth(this, 8));
+        String newer = Updater.newerVersion(this);
+        if (newer != null) {
+            Button up = Ui.button(this, "Neue Version " + newer + " verfügbar – jetzt aktualisieren", Ui.YELLOW);
+            up.setOnClickListener(x -> startUpdate());
+            v.addView(up, Ui.fillWidth(this, 8));
+        }
         statusView = Ui.text(this, "", 18, Ui.TEXT, true);
         statusView.setGravity(Gravity.CENTER_VERTICAL);
         int p = Ui.dp(this, 12);
@@ -1302,6 +1323,217 @@ public class MainActivity extends Activity implements Link.Observer {
         }
     }
 
+    // ---------- Update über GitHub ----------
+
+    private void autoCheckUpdate() {
+        if (updateRunning || !Updater.shouldCheck(this)) return;
+        updateRunning = true;
+        new Thread(() -> {
+            Updater.Result r = Updater.check();
+            Updater.remember(getApplicationContext(), r);
+            runOnUiThread(() -> {
+                updateRunning = false;
+                if (r.ok && Updater.newerVersion(this) != null && screen == Screen.HOME && !isFinishing()) show(Screen.HOME);
+            });
+        }, "Update-Pruefung").start();
+    }
+
+    private void checkUpdateNow() {
+        android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, "Bitte warten", "Frage bei GitHub nach …", true);
+        new Thread(() -> {
+            Updater.Result r = Updater.check();
+            Updater.remember(getApplicationContext(), r);
+            runOnUiThread(() -> {
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                if (isFinishing()) return;
+                if (!r.ok) {
+                    info("Keine Verbindung", r.error);
+                } else if (r.code > BuildConfig.VERSION_CODE) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Neue Version " + r.name)
+                            .setMessage("Installiert ist Version " + BuildConfig.VERSION_NAME + ". Auf GitHub gibt es Version "
+                                    + r.name + ".\n\nJetzt herunterladen und installieren? Ihre Trainings bleiben erhalten.")
+                            .setPositiveButton("Aktualisieren", (d, i) -> startUpdate())
+                            .setNegativeButton("Später", null)
+                            .show();
+                } else {
+                    info("Alles aktuell", "Sie haben schon die neueste Version (" + BuildConfig.VERSION_NAME + ").");
+                }
+            });
+        }, "Update-Pruefung").start();
+    }
+
+    private void startUpdate() {
+        android.app.ProgressDialog pd = new android.app.ProgressDialog(this);
+        pd.setTitle("Neue Version wird geladen");
+        pd.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(100);
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            try {
+                File f = Updater.download(getApplicationContext(), pct -> runOnUiThread(() -> pd.setProgress(Math.max(pct, 0))));
+                runOnUiThread(() -> {
+                    try {
+                        pd.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    installApk(f);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    try {
+                        pd.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    info("Herunterladen fehlgeschlagen", e.getMessage() + "\n\nSie können die App auch hier laden:\n" + Updater.RELEASE_PAGE);
+                });
+            }
+        }, "Update-Download").start();
+    }
+
+    private void installApk(File f) {
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 24) {
+            i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            i.setData(ApkProvider.URI);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(android.net.Uri.fromFile(f), "application/vnd.android.package-archive");
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.RELEASE_PAGE)));
+            } catch (Exception e2) {
+                info("Installation nicht möglich", "Bitte die App hier laden:\n" + Updater.RELEASE_PAGE);
+            }
+        }
+    }
+
+    // ---------- Bluetooth-Suche ----------
+
+    private View buildBluetooth() {
+        LinearLayout v = page("Bluetooth-Suche", true);
+        v.addView(Ui.text(this, "Damit lässt sich prüfen, ob die Konsole per Bluetooth erreichbar ist. Konsole einschalten, "
+                + "Tablet in ihre Nähe legen und die Suche starten. Danach bitte „Protokoll speichern“ und mir die Datei schicken.",
+                15, Ui.MUTED, false), Ui.fillWidth(this, 6));
+        LinearLayout r = Ui.hbox(this);
+        Button go = Ui.button(this, "Suche starten (20 Sekunden)", Ui.GREEN);
+        go.setOnClickListener(x -> startBtScan());
+        Button save = Ui.button(this, "Protokoll speichern", Ui.PANEL_LIGHT);
+        save.setOnClickListener(x -> withStorage(() -> {
+            try {
+                File f = Store.exportLog(this, link.logText());
+                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + shortPath(f));
+            } catch (Exception e) {
+                toast("Fehler: " + e.getMessage());
+            }
+        }));
+        LinearLayout.LayoutParams a = Ui.weight(2);
+        a.rightMargin = Ui.dp(this, 8);
+        r.addView(go, a);
+        r.addView(save, Ui.weight(1));
+        v.addView(r, Ui.fillWidth(this, 10));
+        btState = Ui.text(this, "", 16, Ui.TEXT, true);
+        v.addView(btState, Ui.fillWidth(this, 10));
+        btList = Ui.vbox(this);
+        v.addView(btList, Ui.fillWidth(this, 4));
+        if (BtScan.adapter() == null) {
+            go.setEnabled(false);
+            btState.setText("Dieses Gerät hat kein Bluetooth.");
+        } else {
+            fillBtList();
+        }
+        return scroll(v);
+    }
+
+    private void startBtScan() {
+        android.bluetooth.BluetoothAdapter a = BtScan.adapter();
+        if (a == null) return;
+        if (btScan != null && btScan.running) return;
+        if (!a.isEnabled()) {
+            try {
+                startActivityForResult(new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE), REQ_BT_ON);
+            } catch (Exception e) {
+                toast("Bitte Bluetooth in den Einstellungen einschalten.");
+            }
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            return;
+        }
+        boolean locOff = false;
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                locOff = android.provider.Settings.Secure.getInt(getContentResolver(), android.provider.Settings.Secure.LOCATION_MODE)
+                        == android.provider.Settings.Secure.LOCATION_MODE_OFF;
+            } catch (Exception ignored) {
+            }
+        }
+        if (btScan == null) {
+            btScan = new BtScan(this, new BtScan.Listener() {
+                @Override
+                public void onUpdate() {
+                    if (screen == Screen.BLUETOOTH) fillBtList();
+                }
+
+                @Override
+                public void onFinished() {
+                    if (screen == Screen.BLUETOOTH) fillBtList();
+                }
+            });
+        }
+        btScan.start(20);
+        if (locOff) info("Standort ist aus", "Android findet Bluetooth-LE-Geräte oft nur, wenn der Standort eingeschaltet ist "
+                + "(Schnelleinstellungen oben oder Einstellungen → Standort). Die Suche läuft trotzdem.");
+        fillBtList();
+    }
+
+    private void fillBtList() {
+        if (btList == null || btState == null) return;
+        btList.removeAllViews();
+        if (btScan == null) {
+            btState.setText("Noch nicht gesucht.");
+            return;
+        }
+        List<BtScan.Found> list;
+        synchronized (btScan.found) {
+            list = new ArrayList<>(btScan.found.values());
+        }
+        java.util.Collections.sort(list, (x, y) -> {
+            if (x.likelyConsole() != y.likelyConsole()) return x.likelyConsole() ? -1 : 1;
+            return Integer.compare(y.rssi, x.rssi);
+        });
+        int consoles = 0;
+        for (BtScan.Found f : list) if (f.likelyConsole()) consoles++;
+        btState.setText((btScan.running ? "Suche läuft … " : "Suche beendet. ") + list.size() + " Geräte gefunden"
+                + (consoles > 0 ? ", davon " + consoles + " mögliche Konsole(n)." : ", keine Konsole erkannt."));
+        for (BtScan.Found f : list) {
+            LinearLayout r = Ui.vbox(this);
+            int pad = Ui.dp(this, 10);
+            r.setPadding(pad, pad, pad, pad);
+            r.setBackground(Ui.round(f.likelyConsole() ? Ui.GREEN : Ui.PANEL, Ui.dp(this, 8)));
+            r.addView(Ui.text(this, f.name.isEmpty() ? "(ohne Namen)" : f.name, 17, Ui.TEXT, true));
+            StringBuilder sb = new StringBuilder(f.address);
+            if (f.le) sb.append("  ·  Bluetooth LE");
+            if (f.classic) sb.append("  ·  klassisch");
+            if (f.rssi > Short.MIN_VALUE && f.rssi != 0) sb.append("  ·  Signal ").append(f.rssi).append(" dBm");
+            if (!f.services.isEmpty()) sb.append("\nDienste: ").append(TextUtils.join(", ", f.services));
+            if (!f.hint.isEmpty()) sb.append("\n→ ").append(f.hint);
+            r.addView(Ui.text(this, sb.toString(), 14, Ui.TEXT, false));
+            btList.addView(r, Ui.fillWidth(this, 6));
+        }
+    }
+
     // ---------- Alte Daten übernehmen ----------
 
     private void askImport() {
@@ -1341,6 +1573,11 @@ public class MainActivity extends Activity implements Link.Observer {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_BT_ON) {
+            if (resultCode == RESULT_OK) startBtScan();
+            else toast("Ohne Bluetooth kann nicht gesucht werden.");
+            return;
+        }
         if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         try {
             startImport(getContentResolver().openInputStream(data.getData()));
@@ -1520,6 +1757,12 @@ public class MainActivity extends Activity implements Link.Observer {
                 + "und die Datei auswählen.\n"
                 + "Die LFconnect-App auf dem Handy bleibt dabei unverändert.";
         v.addView(Ui.text(this, t, 17, Ui.TEXT, false), Ui.fillWidth(this, 10));
+        Button upd = Ui.button(this, "Nach neuer Version suchen", Ui.GREEN);
+        upd.setOnClickListener(x -> checkUpdateNow());
+        v.addView(upd, Ui.fillWidth(this, 14));
+        Button bt = Ui.button(this, "Bluetooth-Suche (kann die Konsole Bluetooth?)", Ui.BLUE);
+        bt.setOnClickListener(x -> show(Screen.BLUETOOTH));
+        v.addView(bt, Ui.fillWidth(this, 8));
         v.addView(Ui.text(this, "Version " + BuildConfig.VERSION_NAME + " · Diese App ist eine eigene Entwicklung "
                 + "und stammt nicht vom Hersteller der Konsole.", 14, Ui.MUTED, false), Ui.fillWidth(this, 16));
         return scroll(v);
@@ -1552,6 +1795,12 @@ public class MainActivity extends Activity implements Link.Observer {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_LOCATION) {
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) startBtScan();
+            else toast("Android erlaubt die Bluetooth-Suche nur mit der Standort-Erlaubnis.");
+            return;
+        }
         if (requestCode == REQ_STORAGE) {
             if (AutoExport.allowed(this) && afterPermission != null) afterPermission.run();
             else toast("Ohne Erlaubnis kann nichts im Download-Ordner gespeichert werden.");

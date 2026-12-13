@@ -26,6 +26,12 @@ jobs:
         run: gradle -p trainingsbuch assembleRelease --no-daemon --stacktrace
       - name: APK umbenennen
         run: cp trainingsbuch/app/build/outputs/apk/release/app-release.apk Trainingsbuch.apk
+      - name: Versionsangabe für die Update-Prüfung der App
+        run: |
+          code=$(grep -oP 'versionCode\s+\K\d+' trainingsbuch/app/build.gradle)
+          name=$(grep -oP "versionName\s+['\"]\K[^'\"]+" trainingsbuch/app/build.gradle)
+          echo "{\"versionCode\": $code, \"versionName\": \"$name\", \"commit\": \"${GITHUB_SHA::7}\"}" > version.json
+          cat version.json
       - uses: actions/upload-artifact@v4
         with:
           name: Trainingsbuch-APK
@@ -35,7 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete trainingsbuch-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
-          gh release create trainingsbuch-latest Trainingsbuch.apk --repo "$GITHUB_REPOSITORY" \
+          gh release create trainingsbuch-latest Trainingsbuch.apk version.json --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
             --title "Trainingsbuch – neueste Version" \
             --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren."

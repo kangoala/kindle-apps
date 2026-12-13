@@ -5,6 +5,13 @@
 
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
     <application
         android:allowBackup="true"
@@ -32,5 +39,11 @@
         <service
             android:name=".LinkService"
             android:exported="false" />
+        <!-- Gibt die heruntergeladene Update-APK an den Paket-Installer weiter (Android 7) -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="de.bb6.trainingsbuch.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
