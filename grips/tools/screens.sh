@@ -14,7 +14,7 @@ adb shell input keyevent 4; sleep 1
 tap "WLAN-Spiel beitreten"; tap "2"; shot 02c_beitreten 3; adb shell input keyevent 4; sleep 1
 tap "Spielregeln"; shot 03_regeln
 adb shell input keyevent 4; sleep 1
-tap "Neues Spiel"; tap "4"; shot 04_vier_spieler 1
+tap "Neues Spiel"; tap "4"; tap "Mensch"; tap "Mensch"; shot 04_vier_spieler_computer 1
 tap "Los geht"; shot 05_spiel 3
 tap "Würfeln"; shot 06_gewuerfelt 1
 
@@ -30,6 +30,14 @@ done
 # Eine Frage falsch beantworten (Antwort A, B oder C – eine davon ist falsch)
 tap "Test-Zug"; shot 15_frage 1
 tap "A)"; shot 16_antwort_A 1
+
+# Gegen den Computer
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo bots; sleep 5
+tap "Würfeln"; tap "Test-Zug"; shot 17_mensch_frage 1
+tap "Test-Antwort"; tap "Weiter"; sleep 1
+tap "Würfeln"; tap "Test-Zug"; tap "Test-Antwort"; tap "Weiter"
+for i in 1 2 3 4 5 6 7 8; do shot 18_computer_$i 3; done
 
 # Offene Antworten
 adb shell am force-stop $PKG

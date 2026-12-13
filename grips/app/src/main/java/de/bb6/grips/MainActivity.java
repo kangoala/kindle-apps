@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import de.bb6.grips.game.Board;
+import de.bb6.grips.game.BotBrain;
 import de.bb6.grips.game.Game;
 import de.bb6.grips.game.Questions;
 import de.bb6.grips.net.Connection;
@@ -83,6 +84,15 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private boolean setupNetwork;
     private int setupPlayers = 3;
     private int setupGoal = 6;
+    private final int[] setupBots = new int[6];
+    private final Runnable botRunner = new Runnable() {
+        @Override
+        public void run() {
+            botStep();
+        }
+    };
+    private String botKey = "";
+    private final java.util.Random botRnd = new java.util.Random();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -103,6 +113,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         }
         if (seen == null) seen = new HashSet<>(prefs.getStringSet("seen", new HashSet<String>()));
         setupGoal = prefs.getInt("goal", 6);
+        for (int i = 0; i < 6; i++) setupBots[i] = prefs.getInt("bot" + i, 0);
         nsd = new NsdHelper(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
@@ -129,7 +140,12 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private void startDemo(String mode) {
         demo = true;
         if ("lobby".equals(mode)) {
-            hostGame(java.util.Arrays.asList("Anna", "Ben"), 3, true, true, true, 7);
+            hostGame(java.util.Arrays.asList("Anna", "Robo Blau"), java.util.Arrays.asList(0, 2), 3, true, true, true, 7);
+            return;
+        }
+        if ("bots".equals(mode)) {
+            game = new Game(new String[]{"Anna", "Robo Blau", "Robo Gelb"}, new int[]{0, 2, 3}, 3, true, true, true, 11, bank, new HashSet<String>());
+            showGame();
             return;
         }
         game = new Game(new String[]{"Anna", "Ben", "Clara"}, 6, true, !"open".equals(mode), true, 7, bank, new HashSet<String>());
@@ -367,6 +383,26 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     EditText e = Ui.edit(MainActivity.this, def, "Name " + (i + 1));
                     nameEdits.add(e);
                     r.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+                    final int idx = i;
+                    final EditText ed = e;
+                    Button kind = Ui.smallButton(MainActivity.this, botLabel(setupBots[i]),
+                            setupBots[i] == 0 ? Ui.PANEL_LIGHT : Ui.BLUE);
+                    kind.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                    kind.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            int old = setupBots[idx];
+                            setupBots[idx] = (old + 1) % 4;
+                            String n = ed.getText().toString().trim();
+                            if (setupBots[idx] > 0 && (n.isEmpty() || n.equals(Ui.PLAYER_COLOR_NAME[idx]))) {
+                                ed.setText(BOT_NAMES[idx]);
+                            } else if (setupBots[idx] == 0 && n.equals(BOT_NAMES[idx])) {
+                                ed.setText(Ui.PLAYER_COLOR_NAME[idx]);
+                            }
+                            rebuild[0].run();
+                        }
+                    });
+                    r.addView(kind, Ui.margins(Ui.lp(Ui.dp(MainActivity.this, 128), -2), Ui.dp(MainActivity.this, 8), 0, 0, 0));
                     left.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(MainActivity.this, 8), 0, 0));
                 }
             }
@@ -431,13 +467,17 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     if (n.isEmpty()) n = Ui.PLAYER_COLOR_NAME[i];
                     names[i] = n;
                     ed.putString("name" + i, n);
+                    ed.putInt("bot" + i, setupBots[i]);
                 }
                 ed.apply();
+                int[] bots = java.util.Arrays.copyOf(setupBots, setupPlayers);
+                List<Integer> botList = new ArrayList<>();
+                for (int b : bots) botList.add(b);
                 if (setupNetwork) {
-                    hostGame(java.util.Arrays.asList(names), setupGoal, fin.isChecked(), choice.isChecked(), again.isChecked(), System.nanoTime());
+                    hostGame(java.util.Arrays.asList(names), botList, setupGoal, fin.isChecked(), choice.isChecked(), again.isChecked(), System.nanoTime());
                     return;
                 }
-                game = new Game(names, setupGoal, fin.isChecked(), choice.isChecked(), again.isChecked(), System.nanoTime(), bank, seen);
+                game = new Game(names, bots, setupGoal, fin.isChecked(), choice.isChecked(), again.isChecked(), System.nanoTime(), bank, seen);
                 overDismissed = false;
                 showGame();
             }
@@ -448,6 +488,12 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         root.addView(sv);
+    }
+
+    private static final String[] BOT_NAMES = {"Robo Rot", "Robo Blau", "Robo Gelb", "Robo Weiß", "Robo Lila", "Robo Orange"};
+
+    private static String botLabel(int level) {
+        return level == 0 ? "👤 Mensch" : level == 1 ? "🤖 leicht" : level == 2 ? "🤖 mittel" : "🤖 schwer";
     }
 
     private CheckBox check(String label, boolean on) {
@@ -484,6 +530,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 {"Glücksfelder 🎲", "Auf den weißen Würfelfeldern gibt es keine Frage – man darf sofort noch einmal würfeln."},
                 {"Die Mitte 🎓", "Wer in der Mitte landet und noch nicht genug Steine hat, darf sich den Themenbereich selbst aussuchen. Wer genug Steine hat und genau in der Mitte ankommt, bekommt die Finalfrage – das Thema suchen die Mitspieler aus. Falsch beantwortet: Beim nächsten Mal erneut versuchen."},
                 {"Antworten", "Normalerweise gibt es vier Antworten zur Auswahl. Wer es schwerer mag, schaltet das in der Vorauswahl aus: Dann sagt man die Antwort laut, deckt die Lösung auf und bewertet ehrlich selbst."},
+                {"Computer-Mitspieler 🤖", "In der Vorauswahl kann man jeden Platz mit dem Knopf neben dem Namen von „Mensch“ auf „Computer leicht“, „mittel“ oder „schwer“ umstellen. Der Computer würfelt, zieht und antwortet selbst – leicht trifft etwa jede zweite Frage, mittel sieben von zehn, schwer fast alle. So kann man auch allein gegen den Computer spielen. Im WLAN-Spiel sitzen die Computer-Spieler am Gastgeber-Tablet."},
                 {"WLAN-Spiel", "Ein Tablet öffnet das Spiel im WLAN, die anderen treten bei. An jedem Tablet können ein oder mehrere Spieler sitzen – zusammen höchstens 6. Beispiel: zwei spielen am Gastgeber-Tablet, zwei an einem zweiten Tablet und einer an einem dritten. Alle sehen das Brett und die Frage; wer gerade antwortet, sieht die Lösung erst danach."},
         };
         for (String[] s : parts) {
@@ -642,13 +689,14 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     }
 
     private boolean myTurn() {
-        return game != null && (session == null || session.owns(game.current));
+        return game != null && !game.isBot(game.current) && (session == null || session.owns(game.current));
     }
 
     private boolean iChoose() {
         if (game == null) return false;
-        if (session == null) return true;
         int who = game.chooser >= 0 ? game.chooser : game.current;
+        if (game.isBot(who)) return false;
+        if (session == null) return true;
         return session.owns(who);
     }
 
@@ -684,8 +732,34 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         update();
     }
 
+    /** Computer-Mitspieler am Tablet (im WLAN-Spiel erledigt das der Gastgeber). */
+    private void scheduleBot() {
+        if (session != null || game == null || BotBrain.actor(game) < 0 || !"game".equals(screen)) return;
+        String key = game.turns + "/" + game.phase + "/" + game.current + "/" + game.chooser + "/" + game.die
+                + "/" + game.pos[game.current] + "/" + game.qRevealed + "/" + game.qText;
+        if (key.equals(botKey)) return;
+        botKey = key;
+        main.removeCallbacks(botRunner);
+        main.postDelayed(botRunner, BotBrain.delay(game));
+    }
+
+    private void botStep() {
+        botKey = "";
+        if (session != null || game == null || !"game".equals(screen)) return;
+        Object[] step = BotBrain.next(game, botRnd);
+        if (step != null) act((String) step[0], (Integer) step[1]);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        botKey = "";
+        if ("game".equals(screen)) scheduleBot();
+    }
+
     private void update() {
         if (game == null) return;
+        scheduleBot();
         int cur = game.current;
         int col = Ui.PLAYER[cur];
         boolean mine = myTurn();
@@ -725,7 +799,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             View chip = new View(this);
             chip.setBackground(Ui.roundStroke(Ui.PLAYER[p], Ui.dp(this, 10), Ui.dp(this, 2), Color.BLACK));
             r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 20), Ui.dp(this, 20)), 0, 0, Ui.dp(this, 8), 0));
-            String label = game.names[p] + (isMine(p) ? (session.ownCount() > 1 ? " (hier)" : " (du)") : "")
+            String label = (game.isBot(p) ? "🤖 " : "") + game.names[p] + (isMine(p) && !game.isBot(p) ? (session.ownCount() > 1 ? " (hier)" : " (du)") : "")
                     + (session != null && !session.isConnected(p) ? " – getrennt" : "");
             TextView name = Ui.text(this, label, 16, p == cur && !over ? Ui.GOLD : Ui.TEXT, p == cur);
             name.setSingleLine(true);
@@ -1084,9 +1158,9 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         game = null;
     }
 
-    private void hostGame(List<String> names, int goal, boolean fin, boolean choice, boolean again, long seedValue) {
+    private void hostGame(List<String> names, List<Integer> bots, int goal, boolean fin, boolean choice, boolean again, long seedValue) {
         try {
-            session = Session.host(names, goal, fin, choice, again, seedValue, bank, demo ? new HashSet<String>() : seen,
+            session = Session.host(names, bots, goal, fin, choice, again, seedValue, bank, demo ? new HashSet<String>() : seen,
                     device, poster, Connection.PORT);
         } catch (IOException e) {
             Toast.makeText(this, "WLAN-Spiel konnte nicht geöffnet werden: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -1149,7 +1223,9 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             chip.setBackground(Ui.roundStroke(Ui.PLAYER[i], Ui.dp(this, 12), Ui.dp(this, 2), Color.BLACK));
             r.addView(chip, Ui.margins(Ui.lp(Ui.dp(this, 24), Ui.dp(this, 24)), 0, 0, Ui.dp(this, 10), 0));
             int tab = i < tabs.size() ? tabs.get(i) : (i == 0 ? 0 : 1);
-            r.addView(Ui.text(this, names.get(i), 18, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+            List<Integer> lb = session.lobbyBots();
+            int lvl = i < lb.size() ? lb.get(i) : 0;
+            r.addView(Ui.text(this, (lvl > 0 ? "🤖 " : "") + names.get(i) + (lvl > 0 ? " (" + BotBrain.LEVEL_NAME[lvl] + ")" : ""), 18, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
             r.addView(Ui.text(this, tab == 0 ? "Gastgeber-Tablet" : "Tablet " + (tab + 1), 15, Ui.MUTED, false));
             panel.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
         }

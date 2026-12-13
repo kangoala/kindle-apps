@@ -14,6 +14,7 @@ Eigene Umsetzung mit eigenem Namen, eigenem Spielbrett, eigener Grafik und **sel
 - Schon gestellte Fragen kommen erst wieder, wenn alle anderen des Bereichs dran waren
 - Spielstand wird automatisch gespeichert (Spiel an einem Tablet)
 - WLAN: ein Tablet ist Gastgeber (TCP-Port 47840), die anderen finden es automatisch (NSD) oder per IP-Adresse
+- Computer-Mitspieler: jeder Platz einstellbar als Mensch oder Computer (leicht ~50 %, mittel ~70 %, schwer ~85 % richtige Antworten); im WLAN-Spiel laufen sie auf dem Gastgeber-Tablet
 - Gemischt: an jedem Tablet (auch am Gastgeber) können mehrere Spieler sitzen, zusammen höchstens 6
 
 ## Fragen ändern oder ergänzen

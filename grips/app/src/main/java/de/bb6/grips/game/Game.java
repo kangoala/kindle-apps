@@ -26,6 +26,8 @@ public class Game {
 
     // Einstellungen
     public String[] names;
+    /** 0 = Mensch, 1–3 = Computer (leicht, mittel, schwer). */
+    public int[] bot;
     public int goal = 6;              // so viele Wissenssteine braucht man
     public boolean finale = true;     // danach noch die Finalfrage in der Mitte
     public boolean choice = true;     // true = 4 Antworten zur Auswahl, false = offen + selbst bewerten
@@ -62,7 +64,13 @@ public class Game {
 
     public Game(String[] names, int goal, boolean finale, boolean choice, boolean again, long seed,
                 Questions bank, Set<String> seen) {
+        this(names, null, goal, finale, choice, again, seed, bank, seen);
+    }
+
+    public Game(String[] names, int[] bots, int goal, boolean finale, boolean choice, boolean again, long seed,
+                Questions bank, Set<String> seen) {
         this.names = names;
+        this.bot = bots != null && bots.length == names.length ? bots.clone() : new int[names.length];
         this.goal = goal;
         this.finale = finale;
         this.choice = choice;
@@ -121,6 +129,10 @@ public class Game {
         deck[c] = new int[fresh.size()];
         for (int i = 0; i < deck[c].length; i++) deck[c][i] = fresh.get(i);
         deckPos[c] = 0;
+    }
+
+    public boolean isBot(int p) {
+        return p >= 0 && p < bot.length && bot[p] > 0;
     }
 
     public int players() {
@@ -329,6 +341,7 @@ public class Game {
     private JSONObject toJson(boolean full, int viewer) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("names", new JSONArray(java.util.Arrays.asList(names)));
+        o.put("bot", arr(bot));
         o.put("goal", goal);
         o.put("finale", finale);
         o.put("choice", choice);
@@ -368,6 +381,7 @@ public class Game {
         JSONArray n = o.getJSONArray("names");
         g.names = new String[n.length()];
         for (int i = 0; i < g.names.length; i++) g.names[i] = n.getString(i);
+        g.bot = o.has("bot") ? ints(o.getJSONArray("bot")) : new int[g.names.length];
         g.goal = o.getInt("goal");
         g.finale = o.getBoolean("finale");
         g.choice = o.getBoolean("choice");

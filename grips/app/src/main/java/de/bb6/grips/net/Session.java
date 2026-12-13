@@ -10,8 +10,13 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.Set;
 
+import de.bb6.grips.game.BotBrain;
 import de.bb6.grips.game.Game;
 import de.bb6.grips.game.Questions;
 
@@ -42,6 +47,10 @@ public class Session {
     // ---- Gastgeber
     private final List<String> lobbyNames = new ArrayList<>();
     private final List<String> lobbyDevices = new ArrayList<>();
+    private final List<Integer> lobbyBots = new ArrayList<>();
+    private ScheduledExecutorService botTimer;
+    private String botKey = "";
+    private final Random botRnd = new Random();
     private int goal;
     private boolean finale, choice, again;
     private Questions bank;
@@ -74,7 +83,7 @@ public class Session {
 
     // ================================================================ Gastgeber
 
-    public static Session host(List<String> myNames, int goal, boolean finale, boolean choice, boolean again, long seed,
+    public static Session host(List<String> myNames, List<Integer> myBots, int goal, boolean finale, boolean choice, boolean again, long seed,
                                Questions bank, Set<String> seen,
                                String device, Poster poster, int port) throws IOException {
         Session s = new Session(true, device, poster);
@@ -87,6 +96,7 @@ public class Session {
         s.seed = seed;
         for (String n : myNames) {
             if (s.lobbyNames.size() >= 6) break;
+            s.lobbyBots.add(myBots != null && s.lobbyNames.size() < myBots.size() ? myBots.get(s.lobbyNames.size()) : 0);
             s.lobbyNames.add(s.unique(n.trim().isEmpty() ? "Spieler" : n.trim()));
             s.lobbyDevices.add(device);
         }
@@ -150,6 +160,7 @@ public class Session {
                         if (lobbyDevices.get(i).equals(dev)) {
                             lobbyDevices.remove(i);
                             lobbyNames.remove(i);
+                            lobbyBots.remove(i);
                         }
                     }
                     rebuildLobby();
@@ -182,6 +193,7 @@ public class Session {
                     if (lobbyDevices.get(i).equals(dev)) {
                         lobbyDevices.remove(i);
                         lobbyNames.remove(i);
+                        lobbyBots.remove(i);
                     }
                 }
                 if (lobbyNames.size() + names.size() > 6) {
@@ -195,6 +207,7 @@ public class Session {
                 for (String name : names) {
                     lobbyNames.add(unique(name.isEmpty() ? "Spieler" : name));
                     lobbyDevices.add(dev);
+                    lobbyBots.add(0);
                 }
                 rebuildLobby();
             } else {
@@ -233,6 +246,9 @@ public class Session {
                 tab.put(order.indexOf(d));
             }
             o.put("tablet", tab);
+            JSONArray bots = new JSONArray();
+            for (int b : lobbyBots) bots.put(b);
+            o.put("bot", bots);
             o.put("goal", goal);
             o.put("finale", finale);
             o.put("choice", choice);
@@ -251,7 +267,9 @@ public class Session {
         synchronized (this) {
             if (lobbyNames.size() < 2) return;
             if (game != null && game.phase != Game.OVER) return;
-            game = new Game(lobbyNames.toArray(new String[0]), goal, finale, choice, again, seed, bank, seen);
+            int[] bots = new int[lobbyBots.size()];
+            for (int i = 0; i < bots.length; i++) bots[i] = lobbyBots.get(i);
+            game = new Game(lobbyNames.toArray(new String[0]), bots, goal, finale, choice, again, seed, bank, seen);
             seed = System.nanoTime();
             devices = lobbyDevices.toArray(new String[0]);
         }
@@ -325,6 +343,45 @@ public class Session {
             }
         }
         notifyChanged();
+        scheduleBot();
+    }
+
+    /** Lässt Computer-Mitspieler (auf dem Gastgeber-Tablet) nach einer kurzen Pause handeln. */
+    private void scheduleBot() {
+        final String key;
+        final int delay;
+        synchronized (this) {
+            if (!isHost || closed || game == null || BotBrain.actor(game) < 0) return;
+            key = botState();
+            if (key.equals(botKey)) return;
+            botKey = key;
+            delay = BotBrain.delay(game);
+            if (botTimer == null) botTimer = Executors.newSingleThreadScheduledExecutor();
+        }
+        try {
+            botTimer.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    Object[] step;
+                    String dev;
+                    synchronized (Session.this) {
+                        if (closed || game == null || !key.equals(botState())) return;
+                        step = BotBrain.next(game, botRnd);
+                        int who = BotBrain.actor(game);
+                        if (step == null || who < 0) return;
+                        dev = devices[who];
+                    }
+                    apply(dev, (String) step[0], (Integer) step[1]);
+                }
+            }, delay, TimeUnit.MILLISECONDS);
+        } catch (Exception ignored) {
+            // Zeitgeber schon beendet
+        }
+    }
+
+    private String botState() {
+        return game.turns + "/" + game.phase + "/" + game.current + "/" + game.chooser + "/" + game.die + "/"
+                + game.pos[game.current] + "/" + game.qRevealed + "/" + game.qText.hashCode();
     }
 
     private int indexOf(String dev) {
@@ -494,6 +551,15 @@ public class Session {
     }
 
     /** Tablet-Nummer je Lobby-Eintrag (0 = Gastgeber). */
+    public synchronized List<Integer> lobbyBots() {
+        List<Integer> r = new ArrayList<>();
+        if (lobby != null) {
+            JSONArray a = lobby.optJSONArray("bot");
+            for (int i = 0; a != null && i < a.length(); i++) r.add(a.optInt(i));
+        }
+        return r;
+    }
+
     public synchronized List<Integer> lobbyTablets() {
         List<Integer> r = new ArrayList<>();
         if (lobby != null) {
@@ -567,6 +633,7 @@ public class Session {
                 }).start();
             }
             for (Connection c : clients) c.close();
+            if (botTimer != null) botTimer.shutdownNow();
             clients.clear();
             if (server != null) {
                 try {
