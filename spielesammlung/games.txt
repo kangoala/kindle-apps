@@ -7,5 +7,5 @@ viehmarkt    | claude/project-thread-t9xhcf | Handeln & Geld | 🐄 | Tiere erst
 staedtereise | claude/project-thread-zzb378 | Reisen & Entdecken | 🚂 | Quer durch Deutschland zu den eigenen Zielstädten
 europafracht | claude/project-thread-hzsbxg | Reisen & Entdecken | 🚚 | Mit dem Lastwagen Fracht durch Europa fahren
 wunderwald   | claude/project-thread-tev5ar | Suchen & Knobeln | 🌳 | Unter Märchenbäumen Schätze suchen und merken
-irrgarten    | claude/project-thread-sk1qgc | Suchen & Knobeln | 🧱 | Gänge verschieben und Schätze einsammeln
-grips        | claude/project-thread-h644pc | Wissen & Quiz | 🧠 | Würfeln und Fragen aus vielen Wissensgebieten beantworten
+irrgarten    | claude/project-thread-sk1qgc | Suchen & Knobeln | 🌿 | Gänge verschieben und Schätze einsammeln
+grips        | claude/project-thread-h644pc | Wissen & Quiz | 🎓 | Würfeln und Fragen aus vielen Wissensgebieten beantworten
