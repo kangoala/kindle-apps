@@ -216,7 +216,8 @@ public class MapView extends View {
         for (int n = 0; n < MapData.CITY.length; n++) {
             float x = sx(map.x[n]) + rCity + 2 * d, y = sy(map.y[n]) - rCity * 0.4f;
             String name = MapData.CITY[n];
-            if (x + text.measureText(name) > getWidth() - 2 * d) x = sx(map.x[n]) - rCity - 2 * d - text.measureText(name);
+            boolean left = "Mailand".equals(name) || "Brüssel".equals(name) || "Lissabon".equals(name);
+            if (left || x + text.measureText(name) > getWidth() - 2 * d) x = sx(map.x[n]) - rCity - 2 * d - text.measureText(name);
             c.drawText(name, x, y, halo);
             c.drawText(name, x, y, text);
         }
