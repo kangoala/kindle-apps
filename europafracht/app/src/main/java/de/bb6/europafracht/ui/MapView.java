@@ -324,7 +324,8 @@ public class MapView extends View {
         c.drawCircle(left + w * 0.5f, top + h + 1 * d, 3 * d, fill);
         c.drawCircle(left + w * 0.86f, top + h + 1 * d, 3 * d, fill);
         // Anfangsbuchstabe
-        String ini = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+        String plain = name.replace("🤖", "").trim();
+        String ini = plain.isEmpty() ? "?" : plain.substring(0, Character.charCount(plain.codePointAt(0))).toUpperCase();
         text.setTextSize(10.5f * d);
         int old = text.getColor();
         text.setColor(Ui.isLight(color) ? Color.parseColor("#1E1E1E") : Color.WHITE);

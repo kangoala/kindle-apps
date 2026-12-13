@@ -256,7 +256,7 @@ public class GameScreen {
             turn.addView(Ui.text(a, who, 21, myTurn ? Ui.GOLD : Ui.TEXT, true));
             if (cur != null) turn.addView(Ui.text(a, "🚚 " + map.placeName(cur.optInt("pos")), 15, Ui.MUTED, false));
             if (myTurn) renderActions(turn, phase, cur, cfg, focus == current || !cfg.secret || mine.size() == 1);
-            else turn.addView(Ui.text(a, "Bitte warten …", 15, Ui.MUTED, false));
+            else turn.addView(Ui.text(a, cur != null && cur.optBoolean("bot") ? "Der Computer überlegt …" : "Bitte warten …", 15, Ui.MUTED, false));
         }
 
         // ---- eigene Aufträge

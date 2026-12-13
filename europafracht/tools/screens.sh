@@ -9,6 +9,7 @@ adb install -r EuropaFracht.apk
 adb shell settings put global window_animation_scale 0
 adb shell am start -n $PKG/.MainActivity; shot 01_start 6
 tap "Neues Spiel"; shot 02_vorauswahl
+adb shell input swipe 900 900 900 300; shot 02b_vorauswahl_unten 1
 adb shell input keyevent 4; sleep 1
 tap "Spielregeln"; shot 03_regeln
 adb shell input swipe 900 900 900 200; shot 03b_regeln_unten 1
@@ -47,6 +48,15 @@ tap "Ich bin"; shot 25_ben 2
 tap "^🎲"; sleep 1
 # Auf der Karte tippen (erreichbares Feld wird automatisch gewählt)
 adb shell input tap 500 500; shot 26_karte_getippt 2
+
+# Gegen Computer-Mitspieler
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo computer; shot 30_computer_start 5
+tap "^🎲"; sleep 1
+tap "^Nach " || tap "^Richtung" || tap "^Stehen bleiben"
+sleep 2; tap "^Zug beenden"; shot 31_computer_faehrt 3
+shot 32_computer_zug 8
+shot 33_wieder_dran 8
 
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 ls -la shots

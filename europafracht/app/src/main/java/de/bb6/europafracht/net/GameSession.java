@@ -10,7 +10,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
+import de.bb6.europafracht.game.Ai;
 import de.bb6.europafracht.game.GameConfig;
 import de.bb6.europafracht.game.GameEngine;
 
@@ -54,6 +56,12 @@ public class GameSession {
     public GameConfig config;
     /** Nur für automatische Tests: erlaubt feste Würfelzahlen. */
     public static boolean testMode = false;
+    /** Geräte-Kennung der Computer-Mitspieler (laufen auf dem Gastgeber-Tablet). */
+    public static final String BOT_PREFIX = "computer-";
+    private final Random botRnd = new Random();
+    private boolean botPending = false;
+    /** Pause zwischen zwei Computer-Schritten (ms), damit man zusehen kann. */
+    public static long botDelay = 900;
     private GameEngine engine;
     private final List<LobbyEntry> lobby = new ArrayList<>();
     private final List<Connection> clients = new ArrayList<>();
@@ -83,6 +91,8 @@ public class GameSession {
         GameSession s = new GameSession(true, device, poster);
         s.config = cfg;
         for (String n : localNames) s.lobby.add(new LobbyEntry(n, device));
+        String[] botNames = {"Fritz", "Greta", "Karl", "Lotte", "Otto"};
+        for (int i = 0; i < cfg.bots && s.lobby.size() < 6; i++) s.lobby.add(new LobbyEntry("🤖 " + botNames[i], BOT_PREFIX + i));
         s.startServer(Connection.PORT);
         s.rebuildLobbyView();
         return s;
@@ -232,6 +242,7 @@ public class GameSession {
                 JSONObject p = new JSONObject();
                 p.put("name", e.name);
                 p.put("host", e.device.equals(myDevice));
+                p.put("bot", e.device.startsWith(BOT_PREFIX));
                 ps.put(p);
             }
             o.put("players", ps);
@@ -330,6 +341,61 @@ public class GameSession {
             }
         }
         notifyChanged();
+        scheduleBot();
+    }
+
+    /** Ist ein Computer am Zug, macht er nach einer kurzen Pause seinen nächsten Schritt. */
+    private void scheduleBot() {
+        synchronized (this) {
+            if (closed || engine == null || engine.isOver() || botPending) return;
+            GameEngine.Player p = engine.player(engine.current);
+            if (p == null || !p.device.startsWith(BOT_PREFIX)) return;
+            botPending = true;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(botDelay);
+                } catch (InterruptedException ignored) {
+                }
+                String dev = null;
+                JSONObject a = new JSONObject();
+                synchronized (GameSession.this) {
+                    botPending = false;
+                    if (closed || engine == null || engine.isOver()) return;
+                    GameEngine.Player p = engine.player(engine.current);
+                    if (p == null || !p.device.startsWith(BOT_PREFIX)) return;
+                    Object[] step = Ai.step(engine, p.id, config.botSmart, botRnd);
+                    dev = p.device;
+                    try {
+                        a.put("pid", p.id);
+                        a.put("a", step[0]);
+                        a.put("contract", step[1]);
+                        a.put("node", step[1]);
+                    } catch (JSONException ignored) {
+                    }
+                }
+                String err = applyAction(dev, a);
+                if (err != null) {
+                    // Sollte nicht passieren – zur Sicherheit Zug beenden bzw. stehen bleiben
+                    synchronized (GameSession.this) {
+                        try {
+                            if (engine != null && !engine.isOver()) {
+                                GameEngine.Player p = engine.player(engine.current);
+                                if ("MOVE".equals(engine.phase)) engine.move(p.id, p.pos);
+                                else if ("START".equals(engine.phase)) engine.roll(p.id);
+                                else engine.endTurn(p.id);
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    broadcast();
+                }
+            }
+        }, "computer");
+        t.setDaemon(true);
+        t.start();
     }
 
     // ================================================================= Mitspieler

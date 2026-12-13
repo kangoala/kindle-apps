@@ -84,9 +84,13 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         names.add("Anna");
         if ("hotseat".equals(mode)) names.add("Ben");
         GameConfig cfg = new GameConfig();
+        if ("computer".equals(mode)) {
+            cfg.bots = 2;
+            cfg.botSmart = true;
+        }
         GameSession.testMode = true;
         openLobby(cfg, names);
-        if (session != null && "hotseat".equals(mode)) session.startGame();
+        if (session != null && ("hotseat".equals(mode) || "computer".equals(mode))) session.startGame();
     }
 
     @Override
@@ -300,6 +304,42 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         left.addView(Ui.spacer(this, 14));
         final CheckBox secret = check(left, "Aufträge geheim (jeder sieht nur seine eigenen; bei einem Tablet wird vor jedem Zug abgedeckt)", cfg.secret);
         final CheckBox events = check(left, "Ereignisfelder mit Ereigniskarten", cfg.events);
+        left.addView(Ui.spacer(this, 14));
+        left.addView(Ui.text(this, "🤖 Computer-Mitspieler", 19, Ui.GOLD, true));
+        left.addView(Ui.text(this, "Fahren mit eigenem Lkw mit. Sie laufen auf diesem Tablet – auch im WLAN-Spiel.", 13, Ui.MUTED, false));
+        final IntGetter bots = stepper(left, "Anzahl", cfg.bots, 0, 5, 1, "", "keine");
+        LinearLayout lvRow = Ui.hbox(this);
+        lvRow.addView(Ui.text(this, "Spielstärke", 17, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        final boolean[] smart = {cfg.botSmart};
+        final Button easy = Ui.smallButton(this, "gemütlich", Ui.PANEL_LIGHT);
+        final Button hard = Ui.smallButton(this, "schlau", Ui.PANEL_LIGHT);
+        final Runnable paint = new Runnable() {
+            @Override
+            public void run() {
+                easy.setBackground(Ui.round(smart[0] ? Ui.PANEL_LIGHT : Ui.GOLD, Ui.dp(MainActivity.this, 10)));
+                hard.setBackground(Ui.round(smart[0] ? Ui.GOLD : Ui.PANEL_LIGHT, Ui.dp(MainActivity.this, 10)));
+                easy.setTextColor(smart[0] ? android.graphics.Color.WHITE : android.graphics.Color.parseColor("#1A1A1A"));
+                hard.setTextColor(smart[0] ? android.graphics.Color.parseColor("#1A1A1A") : android.graphics.Color.WHITE);
+            }
+        };
+        paint.run();
+        easy.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                smart[0] = false;
+                paint.run();
+            }
+        });
+        hard.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                smart[0] = true;
+                paint.run();
+            }
+        });
+        lvRow.addView(easy, new LinearLayout.LayoutParams(Ui.dp(this, 120), -2));
+        lvRow.addView(hard, Ui.margins(new LinearLayout.LayoutParams(Ui.dp(this, 120), -2), Ui.dp(this, 6), 0, 0, 0));
+        left.addView(lvRow, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
 
         // ---- rechte Spalte: Regeln
         LinearLayout right = Ui.panel(this);
@@ -341,6 +381,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.ferryFee = ferry.get();
                 cfg.secret = secret.isChecked();
                 cfg.events = events.isChecked();
+                cfg.bots = Math.min(bots.get(), 6 - names.size());
+                cfg.botSmart = smart[0];
                 cfg.sanitize();
                 saveConfig(cfg);
                 prefs.edit().putString("name", names.get(0))
@@ -466,7 +508,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             left.addView(Ui.text(this, "Startgeld " + Ui.money(cfg.startCash) + "\nSpielende " + cfg.endText()
                     + "\nLkw: " + cfg.capacity + " Ladungen · höchstens " + cfg.maxContracts + " Aufträge"
                     + "\nSprit " + Ui.money(cfg.fuel) + " pro Feld · Fähre/Tunnel " + Ui.money(cfg.ferryFee)
-                    + "\nAufträge " + (cfg.secret ? "geheim" : "offen") + " · Ereignisfelder " + (cfg.events ? "ja" : "nein"), 15, Ui.TEXT, false));
+                    + "\nAufträge " + (cfg.secret ? "geheim" : "offen") + " · Ereignisfelder " + (cfg.events ? "ja" : "nein")
+                    + (cfg.bots > 0 ? "\nComputer: " + cfg.bots + " (" + (cfg.botSmart ? "schlau" : "gemütlich") + ")" : ""), 15, Ui.TEXT, false));
         }
 
         LinearLayout right = Ui.panel(this);
@@ -478,10 +521,10 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             for (int i = 0; ps != null && i < ps.length(); i++) {
                 JSONObject p = ps.optJSONObject(i);
                 count++;
-                right.addView(Ui.text(this, "● " + p.optString("name") + (p.optBoolean("host") ? "  (Gastgeber-Tablet)" : ""), 18, Ui.TEXT, false));
+                right.addView(Ui.text(this, "● " + p.optString("name") + (p.optBoolean("bot") ? "  (Computer)" : p.optBoolean("host") ? "  (Gastgeber-Tablet)" : ""), 18, Ui.TEXT, false));
             }
         }
-        if (count < 2) right.addView(Ui.text(this, "Mindestens 2 Spieler nötig.", 14, Ui.MUTED, false));
+        if (count < 2) right.addView(Ui.text(this, "Mindestens 2 Spieler nötig (Computer-Mitspieler zählen mit).", 14, Ui.MUTED, false));
 
         c.addView(Ui.spacer(this, 14));
         if (session.isHost) {

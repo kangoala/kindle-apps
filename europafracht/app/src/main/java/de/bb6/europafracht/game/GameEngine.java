@@ -474,6 +474,7 @@ public class GameEngine {
             JSONObject o = new JSONObject();
             o.put("id", p.id);
             o.put("name", p.name);
+            o.put("bot", p.device.startsWith("computer-"));
             o.put("cash", p.cash);
             o.put("pos", p.pos);
             o.put("skip", p.skip);

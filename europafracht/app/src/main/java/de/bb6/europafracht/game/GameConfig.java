@@ -14,6 +14,8 @@ public class GameConfig {
     public int ferryFee = 300;       // Gebühr für Fähre / Tunnel (einmal je Fahrt)
     public boolean events = true;    // Ereignisfelder im Spiel
     public boolean secret = true;    // Aufträge der anderen geheim
+    public int bots = 0;             // Computer-Mitspieler
+    public boolean botSmart = false; // Computer „schlau“ (sonst „gemütlich“)
 
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
@@ -26,6 +28,8 @@ public class GameConfig {
         o.put("ferryFee", ferryFee);
         o.put("events", events);
         o.put("secret", secret);
+        o.put("bots", bots);
+        o.put("botSmart", botSmart);
         return o;
     }
 
@@ -41,6 +45,8 @@ public class GameConfig {
         g.ferryFee = o.optInt("ferryFee", g.ferryFee);
         g.events = o.optBoolean("events", g.events);
         g.secret = o.optBoolean("secret", g.secret);
+        g.bots = o.optInt("bots", g.bots);
+        g.botSmart = o.optBoolean("botSmart", g.botSmart);
         g.sanitize();
         return g;
     }
@@ -52,6 +58,7 @@ public class GameConfig {
         fuel = Math.max(0, fuel);
         ferryFee = Math.max(0, ferryFee);
         startCash = Math.max(0, startCash);
+        bots = Math.max(0, Math.min(5, bots));
     }
 
     public String endText() {
