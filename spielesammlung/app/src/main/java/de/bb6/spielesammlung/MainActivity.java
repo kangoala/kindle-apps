@@ -216,14 +216,13 @@ public class MainActivity extends Activity {
         t.addView(d, new LinearLayout.LayoutParams(-1, 0, 1));
 
         Status s = status(g);
-        TextView st = text(runs ? s.text : "⚠ Braucht Android " + android(g.minSdk), 14, runs ? s.color : ORANGE, true);
+        TextView st = text(runs ? s.text : "⚠ Gemacht für Android " + android(g.minSdk) + " – Versuch möglich", 14, runs ? s.color : ORANGE, true);
         st.setPadding(0, 0, 0, px(6));
         t.addView(st);
 
         LinearLayout buttons = new LinearLayout(this);
         Button play = button("▶ Spielen", v -> launch(g));
-        play.setEnabled(runs);
-        play.setAlpha(runs ? 1f : 0.4f);
+        play.setAlpha(runs ? 1f : 0.6f);
         buttons.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
         buttons.addView(button("ⓘ Details", v -> showDetail(g)), new LinearLayout.LayoutParams(0, -2, 1));
         t.addView(buttons);
@@ -253,9 +252,20 @@ public class MainActivity extends Activity {
         n.addView(text(g.description, 17, TEXT2, false));
         head.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
         p.addView(head);
+        Status s = status(g);
+        p.addView(gap());
+        LinearLayout b = new LinearLayout(this);
+        Button play = button("▶ Spielen", v -> launch(g));
+        b.addView(play);
+        b.addView(button("📂 Kategorie ändern", v -> chooseCategory(g)));
+        if (s.kind == Status.UPDATE || collectionUpdate()) {
+            b.addView(button("⬆ Update installieren", v -> askInstall()));
+        }
+        b.addView(button("🌐 Auf GitHub ansehen", v -> openUrl("https://github.com/" + Updater.REPO + "/tree/" + g.branch + "/" + g.id)));
+        b.addView(button("← Zurück", v -> showList()));
+        p.addView(b);
 
         Updater.Remote r = result != null && result.ok ? result.games.get(g.id) : null;
-        Status s = status(g);
         p.addView(gap());
         p.addView(row("Kategorie", category(g)));
         p.addView(row("Eingebaute Version", g.versionName + "  (Nr. " + g.versionCode + ")"));
@@ -270,18 +280,6 @@ public class MainActivity extends Activity {
                 + (Build.VERSION.SDK_INT >= g.minSdk ? "  ✓ dieses Tablet passt" : "  ⚠ dieses Tablet ist zu alt")));
         p.addView(row("Herkunft", "Ordner „" + g.id + "“, Zweig " + g.branch + ", Stand " + g.commit));
 
-        p.addView(gap());
-        LinearLayout b = new LinearLayout(this);
-        Button play = button("▶ Spielen", v -> launch(g));
-        play.setEnabled(Build.VERSION.SDK_INT >= g.minSdk);
-        b.addView(play);
-        b.addView(button("📂 Kategorie ändern", v -> chooseCategory(g)));
-        if (s.kind == Status.UPDATE || collectionUpdate()) {
-            b.addView(button("⬆ Update installieren", v -> askInstall()));
-        }
-        b.addView(button("🌐 Auf GitHub ansehen", v -> openUrl("https://github.com/" + Updater.REPO + "/tree/" + g.branch + "/" + g.id)));
-        b.addView(button("← Zurück", v -> showList()));
-        p.addView(b);
         show(p);
     }
 
@@ -366,11 +364,17 @@ public class MainActivity extends Activity {
     private void launch(GameInfo g) {
         if (Build.VERSION.SDK_INT < g.minSdk) {
             new AlertDialog.Builder(this).setTitle(g.name)
-                    .setMessage("Dieses Spiel braucht mindestens Android " + android(g.minSdk)
-                            + ". Auf diesem Tablet läuft Android " + Build.VERSION.RELEASE + ".")
-                    .setPositiveButton("OK", null).show();
+                    .setMessage("Dieses Spiel ist für Android " + android(g.minSdk) + " und neuer gemacht. "
+                            + "Auf diesem Tablet läuft Android " + Build.VERSION.RELEASE + ". "
+                            + "Es kann trotzdem klappen, vielleicht sieht aber manches anders aus.")
+                    .setPositiveButton("Trotzdem versuchen", (d, w) -> start(g))
+                    .setNegativeButton("Abbrechen", null).show();
             return;
         }
+        start(g);
+    }
+
+    private void start(GameInfo g) {
         try {
             Intent i = new Intent();
             i.setClassName(this, g.activity);

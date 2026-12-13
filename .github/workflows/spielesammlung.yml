@@ -51,7 +51,26 @@ jobs:
           gradle-version: '8.7'
       - name: Spiele-Module erzeugen und APK bauen
         if: steps.change.outputs.build == 'yes'
+        env:
+          SAMMLUNG_SIGNING_PASSWORD: ${{ secrets.SAMMLUNG_SIGNING_PASSWORD }}
         run: |
+          if [ -z "$SAMMLUNG_SIGNING_PASSWORD" ]; then
+            echo "::error::Das Secret SAMMLUNG_SIGNING_PASSWORD fehlt (Einstellungen → Secrets and variables → Actions)."
+            exit 1
+          fi
+          # Beim allerersten Mal: Schlüssel erzeugen, mit dem Passwort aus dem Secret verschlüsseln
+          # und ins Repo legen. Das Passwort selbst kennt nur der Besitzer (und das Secret).
+          K=spielesammlung/app/sammlung-signatur.p12
+          if [ ! -f "$K" ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$SAMMLUNG_SIGNING_PASSWORD" \
+              -keypass "$SAMMLUNG_SIGNING_PASSWORD" -alias spielesammlung -keyalg RSA -keysize 3072 \
+              -validity 20000 -dname "CN=Spielesammlung, O=BB6"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$K"
+            git commit -m "Spielesammlung: verschlüsselten Signaturschlüssel angelegt"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
           export SAMMLUNG_CODE=$((GITHUB_RUN_NUMBER + 1))
           cd spielesammlung
           python3 tools/sync_games.py "$SAMMLUNG_CODE" "1.$SAMMLUNG_CODE"
