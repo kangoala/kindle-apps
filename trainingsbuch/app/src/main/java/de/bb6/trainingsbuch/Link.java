@@ -160,6 +160,7 @@ public final class Link implements ConsoleSession.Listener {
     }
 
     private void start(ConsoleSession s, String what) {
+        s.setPresetSource(presetSource);
         session = s;
         connected = true;
         status = demo ? "Probelauf mit nachgebauter Konsole" : "Konsole verbunden";
@@ -216,6 +217,39 @@ public final class Link implements ConsoleSession.Listener {
 
     private int deviceType = -1;
 
+    /** Programm, das die Konsole zuletzt gewählt hat (Name für das nächste Training). */
+    private volatile String chosenProgram = "";
+    private volatile List<Profiles.Program> offered = new ArrayList<>();
+
+    private final ConsoleSession.PresetSource presetSource = new ConsoleSession.PresetSource() {
+        @Override
+        public List<String> presetNames() {
+            List<String> names = new ArrayList<>();
+            if (app == null) return names;
+            offered = Profiles.consoleList(app);
+            for (Profiles.Program p : offered) names.add(Profiles.consoleName(app, p));
+            return names;
+        }
+
+        @Override
+        public String presetXml(int index, int type) {
+            List<Profiles.Program> l = offered;
+            if (app == null || index < 0 || index >= l.size()) return null;
+            return Profiles.toXml(app, l.get(index), type);
+        }
+
+        @Override
+        public void presetChosen(int index) {
+            List<Profiles.Program> l = offered;
+            if (app == null || index < 0 || index >= l.size()) return;
+            Profiles.Program p = l.get(index);
+            Profiles.setActive(app, p.profile);
+            chosenProgram = p.name;
+            log("Programm „" + p.name + "“ gewählt, Profil " + Profiles.get(app, p.profile).name);
+            notifyObservers();
+        }
+    };
+
     public String deviceName() {
         return deviceName(deviceType);
     }
@@ -251,6 +285,9 @@ public final class Link implements ConsoleSession.Listener {
                 current.id = current.start;
                 current.device = deviceName();
                 current.source = demo ? "Probelauf" : "Konsole";
+                current.profile = app != null ? Profiles.activeId(app) : Profiles.FIRST;
+                current.program = chosenProgram;
+                chosenProgram = "";
                 lastElapsed = -1;
                 log("Aufzeichnung gestartet");
             }
@@ -289,6 +326,7 @@ public final class Link implements ConsoleSession.Listener {
                 w.id = w.start;
                 w.device = deviceName();
                 w.source = demo ? "Probelauf" : "Konsole";
+                if (app != null) w.profile = Profiles.activeId(app);
                 if (w.durationSec > 0 && app != null) {
                     Store.save(app, w);
                     lastSaved = w;

@@ -139,6 +139,22 @@ public final class Stats {
         return out;
     }
 
+    /** Seite und Säule, in der ein Zeitpunkt liegt: {page, index}. */
+    public static int[] locate(long time, int period) {
+        int n = WINDOW[period];
+        Calendar now = cal();
+        truncate(now, period);
+        Calendar t = cal();
+        t.setTimeInMillis(time);
+        truncate(t, period);
+        int back = 0;
+        while (t.before(now) && back < 100000) {
+            step(t, period, 1);
+            back++;
+        }
+        return new int[]{back / n, n - 1 - back % n};
+    }
+
     /** Gibt es vor dieser Seite noch Trainings? */
     public static boolean hasOlder(List<Workout> all, List<Bucket> page) {
         long from = page.get(0).from;

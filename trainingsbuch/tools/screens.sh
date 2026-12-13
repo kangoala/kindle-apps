@@ -9,6 +9,8 @@ PKG=de.bb6.trainingsbuch
 adb install -r Trainingsbuch.apk
 adb logcat -c
 adb shell am start -n $PKG/.MainActivity; shot 01_start 5
+# Beispiel-Teilnehmer und -Programme; die nachgebaute Konsole wählt dann das erste Programm
+adb shell am start -n $PKG/.MainActivity --es demo profiles; shot 01b_start_mit_profil 3
 
 # Probelauf: nachgebaute Konsole schickt ein 5-Minuten-Training im Zeitraffer (0,1 s je Sekunde)
 adb shell am start -n $PKG/.MainActivity --es demo live300; shot 02_verbunden 3
@@ -76,7 +78,28 @@ tap "Woche"; sleep 1
 adb shell input tap 300 760; shot 18g_woche_ausgewaehlt 2
 adb shell settings put system user_rotation 1; shot 18h_uebersicht_quer 4
 adb shell settings put system user_rotation 0; sleep 3
+# Ausgewähltes Datum bleibt beim Wechsel des Zeitraums
+tap "Jahr"; sleep 1
+adb shell input tap 880 900; shot 19_jahr_vorjahr_gewaehlt 2
+tap "Monat"; shot 19b_monat_bleibt_im_vorjahr 2
+tap "Woche"; shot 19c_woche_bleibt 2
+tap "Jahr"; shot 19d_zurueck_zum_jahr 2
 adb shell input keyevent 4; sleep 1
+# Teilnehmer und Programme
+tap "verwalten"; shot 20_teilnehmer 2
+adb shell input keyevent 4; sleep 1
+tap "Meine Programme"; shot 21_programme 2
+tap "Intervalle"; shot 22_programm_intervalle 2
+adb shell input swipe 300 1500 300 300; shot 22b_programm_intervalle_unten 1
+adb shell input keyevent 4; sleep 1
+tap "Berg 30"; shot 22c_programm_zeit 2
+adb shell input keyevent 4; sleep 1
+adb shell input keyevent 4; sleep 1
+tap "wechseln"; shot 23_wer_trainiert 2
+tap "Lena"; shot 23b_start_lena 2
+tap "Meine Programme"; shot 23c_programme_lena 2
+adb shell input keyevent 4; sleep 1
+tap "wechseln"; sleep 1; tap "Papa"; sleep 1
 tap "Von Hand"; shot 12_von_hand 2
 adb shell input keyevent 4; sleep 1
 tap "Hilfe"; shot 13_hilfe 2
@@ -87,5 +110,6 @@ tap "OK"; sleep 1
 adb shell ls -la /sdcard/Download/ > shots/download_ordner.txt
 adb shell cat /sdcard/Download/Trainingsbuch.csv > shots/Trainingsbuch.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Verlauf-*.csv' > shots/Verlauf.csv
+adb shell 'cat /sdcard/Download/Trainingsbuch-Protokoll-*.txt' > shots/Protokoll.txt
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
 ls -la shots

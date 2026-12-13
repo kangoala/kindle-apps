@@ -25,6 +25,27 @@ public final class ConsoleSession implements Runnable {
         void onDisconnected(String reason);
     }
 
+    /** Liefert eigene Trainingsprogramme, die die Konsole abfragen kann. */
+    public interface PresetSource {
+        /** Namen, wie sie auf der Konsole erscheinen. */
+        List<String> presetNames();
+
+        /** Programmdatei (XML) für den gewählten Eintrag. */
+        String presetXml(int index, int deviceType);
+
+        /** Die Konsole hat dieses Programm gewählt. */
+        void presetChosen(int index);
+    }
+
+    private volatile PresetSource presets;
+    private int maxPacket = 512;
+    private int deviceType = 1;
+    private List<String> lastNames = new java.util.ArrayList<>();
+
+    public void setPresetSource(PresetSource p) {
+        presets = p;
+    }
+
     private final InputStream in;
     private final OutputStream out;
     private final Listener listener;
@@ -59,7 +80,8 @@ public final class ConsoleSession implements Runnable {
         out.write(b);
         out.flush();
         StringBuilder sb = new StringBuilder("→ gesendet Befehl ").append(cmd).append(':');
-        for (byte x : b) sb.append(String.format(" %02X", x & 0xFF));
+        for (int i = 0; i < b.length && i < 64; i++) sb.append(String.format(" %02X", b[i] & 0xFF));
+        if (b.length > 64) sb.append(" … (").append(b.length).append(" Byte)");
         listener.onLog(sb.toString());
     }
 
@@ -97,12 +119,51 @@ public final class ConsoleSession implements Runnable {
         if (p.command != Packet.STREAM || streamCount % 10 == 0) listener.onLog("← " + p.hex());
         switch (p.command) {
             case Packet.HELLO_REPLY:
+                if (p.u16(0) >= 16) maxPacket = p.u16(0);
                 listener.onConnected("Paketgröße " + p.u16(0));
                 break;
-            case Packet.PRESET_REQUEST:
-                listener.onConnected("Gerätetyp " + p.u16(0));
-                send(Packet.PRESET_COUNT, 0, 0); // keine gespeicherten Programme
+            case Packet.PRESET_REQUEST: {
+                deviceType = p.u16(0);
+                listener.onConnected("Gerätetyp " + deviceType);
+                PresetSource ps = presets;
+                lastNames = ps == null ? new java.util.ArrayList<>() : ps.presetNames();
+                int n = Math.min(lastNames.size(), 32767);
+                listener.onLog("Konsole fragt nach Programmen: " + n + " vorhanden");
+                send(Packet.PRESET_COUNT, (n >> 8) & 0xFF, n & 0xFF);
                 break;
+            }
+            case Packet.PRESET_DETAIL_REQUEST: {
+                // Liste der Namen: je Eintrag Index (2 Byte), Name (UTF-8), 0
+                int from = p.u16(0), count = p.u16(2);
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                for (int i = from; i < from + count && i < lastNames.size(); i++) {
+                    b.write((i >> 8) & 0xFF);
+                    b.write(i & 0xFF);
+                    byte[] name = lastNames.get(i).getBytes(Charset.forName("UTF-8"));
+                    b.write(name, 0, name.length);
+                    b.write(0);
+                }
+                byte[] all = b.toByteArray();
+                int[] data = new int[all.length];
+                for (int i = 0; i < all.length; i++) data[i] = all[i] & 0xFF;
+                listener.onLog("Konsole fragt Programmnamen " + from + " bis " + (from + count - 1));
+                send(Packet.PRESET_LIST, data);
+                break;
+            }
+            case Packet.PRESET_FILE_REQUEST: {
+                int idx = p.u16(0);
+                PresetSource ps = presets;
+                String xml = ps == null ? null : ps.presetXml(idx, deviceType);
+                if (xml == null) {
+                    listener.onLog("! Konsole wählt Programm " + idx + ", das es nicht gibt");
+                    break;
+                }
+                listener.onLog("Konsole wählt Programm " + idx + (idx < lastNames.size() ? " „" + lastNames.get(idx) + "“" : "")
+                        + ", sende Programmdatei:\n" + xml);
+                sendChunked(Packet.PRESET_FILE, xml.getBytes(Charset.forName("UTF-8")));
+                ps.presetChosen(idx);
+                break;
+            }
             case Packet.FIRMWARE:
                 listener.onLog("Konsole meldet Version " + p.u8(0) + "." + p.u8(1) + "." + p.u8(2));
                 break;
@@ -147,8 +208,6 @@ public final class ConsoleSession implements Runnable {
                 }
                 break;
             }
-            case Packet.PRESET_DETAIL_REQUEST:
-            case Packet.PRESET_FILE_REQUEST:
             case Packet.PROFILE_REQUEST:
             case Packet.SETTINGS_REQUEST:
                 listener.onLog("Anfrage " + p.command + " ignoriert (keine Programme/Profile)");
@@ -156,6 +215,14 @@ public final class ConsoleSession implements Runnable {
             default:
                 break;
         }
+    }
+
+    /** Große Daten in Teilen senden, wie es die Konsole erwartet (Teilnummer, Anzahl Teile, Daten). */
+    private synchronized void sendChunked(int cmd, byte[] data) throws IOException {
+        List<byte[]> parts = Packet.encodeChunked(cmd, data, maxPacket);
+        for (byte[] b : parts) out.write(b);
+        out.flush();
+        listener.onLog("→ gesendet Befehl " + cmd + " in " + parts.size() + " Teil(en), " + data.length + " Byte");
     }
 
     /** Nutzdaten ohne Prüfsumme (letztes Byte). */

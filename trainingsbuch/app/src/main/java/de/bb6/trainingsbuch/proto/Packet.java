@@ -1,5 +1,8 @@
 package de.bb6.trainingsbuch.proto;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import java.io.ByteArrayOutputStream;
 
 /**
@@ -19,6 +22,8 @@ public final class Packet {
     public static final int HELLO = 17;          // Verbindungsaufbau
     public static final int READY = 15;          // Tablet ist bereit
     public static final int PRESET_COUNT = 2;    // Antwort: Anzahl gespeicherter Programme
+    public static final int PRESET_LIST = 4;     // Antwort: Namen der Programme
+    public static final int PRESET_FILE = 6;     // Antwort: Programmdatei (in Teilen)
     public static final int RESULT_NAME_ACK = 10;
     public static final int RESULT_DONE_ACK = 12;
 
@@ -57,6 +62,25 @@ public final class Packet {
         for (int i = 1; i < b.length; i++) sum += b[i]; // wie die Konsole: vorzeichenbehaftete Bytes
         out.write((-sum) & 0xFF);
         return out.toByteArray();
+    }
+
+    /**
+     * Teilt große Daten auf mehrere Pakete auf. Jedes Paket: F1 | Länge | Befehl | Teilnummer | Anzahl Teile |
+     * Daten | Prüfsumme. Die Teilgröße richtet sich nach der Paketgröße, die die Konsole beim Verbindungsaufbau meldet.
+     */
+    public static List<byte[]> encodeChunked(int command, byte[] data, int maxPacket) {
+        int per = Math.max(1, maxPacket - 5);
+        int count = Math.max(1, (data.length + per - 1) / per);
+        List<byte[]> out = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int from = i * per, len = Math.min(per, data.length - from);
+            int[] d = new int[len + 2];
+            d[0] = i;
+            d[1] = count;
+            for (int k = 0; k < len; k++) d[2 + k] = data[from + k] & 0xFF;
+            out.add(encode(command, d));
+        }
+        return out;
     }
 
     /** Für Empfangsrichtung (Simulator): vollständiges Paket inkl. Prüfsumme. */

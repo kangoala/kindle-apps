@@ -20,6 +20,9 @@ public final class FakeConsole implements Runnable {
     private final int trainingSeconds;
     private final long tickMillis;
     private volatile boolean helloSeen, nameAck, doneAck;
+    private volatile int presetCount = -1;
+    private volatile boolean namesSeen;
+    private volatile int fileParts, fileTotal = -1;
     private volatile boolean running = true;
 
     public FakeConsole(int trainingSeconds, long tickMillis) throws IOException {
@@ -55,6 +58,12 @@ public final class FakeConsole implements Runnable {
                         if (p.command == Packet.HELLO) helloSeen = true;
                         if (p.command == Packet.RESULT_NAME_ACK) nameAck = true;
                         if (p.command == Packet.RESULT_DONE_ACK) doneAck = true;
+                        if (p.command == Packet.PRESET_COUNT) presetCount = p.u16(0);
+                        if (p.command == Packet.PRESET_LIST) namesSeen = true;
+                        if (p.command == Packet.PRESET_FILE) {
+                            fileTotal = p.u8(1);
+                            fileParts++;
+                        }
                     }
                 }
             } catch (IOException ignored) {
@@ -85,6 +94,13 @@ public final class FakeConsole implements Runnable {
             waitFor(() -> helloSeen, 5000);
             send(Packet.HELLO_REPLY, 0x02, 0x00); // 512 Byte
             send(Packet.PRESET_REQUEST, 0x00, 0x01); // Gerätetyp 1 = Laufband
+            // Wie eine echte Konsole: Programmliste abfragen und das erste Programm wählen
+            if (waitFor(() -> presetCount >= 0, 3000) && presetCount > 0) {
+                send(Packet.PRESET_DETAIL_REQUEST, 0, 0, 0, Math.min(presetCount, 10));
+                waitFor(() -> namesSeen, 3000);
+                send(Packet.PRESET_FILE_REQUEST, 0, 0);
+                waitFor(() -> fileTotal > 0 && fileParts >= fileTotal, 3000);
+            }
             send(Packet.FIRMWARE, 1, 4, 2);
             StreamData s = new StreamData();
             s.state = 1;

@@ -133,6 +133,7 @@ public final class Importer {
                 w.id = date;
                 w.start = date;
                 w.source = "LFconnect";
+                w.profile = Profiles.activeId(c);
                 w.device = device(getString(cur, "workouteq_name"), getInt(cur, "equipment_id"));
                 w.durationSec = (int) Math.round(getDouble(cur, "duration_seconds"));
                 w.distance = Math.round(getDouble(cur, "distance_meters") / 10.0) / 100.0;

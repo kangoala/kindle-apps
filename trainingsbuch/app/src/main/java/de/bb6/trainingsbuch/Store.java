@@ -62,6 +62,13 @@ public final class Store {
         return list;
     }
 
+    /** Nur die Trainings eines Profils. */
+    public static List<Workout> all(Context c, int profile) {
+        List<Workout> out = new ArrayList<>();
+        for (Workout w : all(c)) if (w.profile == profile) out.add(w);
+        return out;
+    }
+
     public static Workout find(Context c, long id) {
         File f = new File(dir(c), id + ".json");
         if (!f.exists()) return null;
@@ -83,14 +90,17 @@ public final class Store {
         StringBuilder sb = new StringBuilder();
         String unit = miles ? "Meilen" : "km";
         double f = miles ? AutoExport.KM_TO_MILES : 1.0;
-        sb.append("Datum;Uhrzeit;Gerät;Quelle;Dauer (min);Strecke (").append(unit)
+        sb.append("Profil;Datum;Uhrzeit;Gerät;Quelle;Programm;Dauer (min);Strecke (").append(unit)
                 .append(");Kalorien;Puls Durchschnitt;Puls max;Tempo Durchschnitt (" + (miles ? "mph" : "km/h") + ");U/min Durchschnitt;Höhe/Stufen;Notiz\n");
         SimpleDateFormat d = new SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY);
         SimpleDateFormat t = new SimpleDateFormat("HH:mm", Locale.GERMANY);
+        java.util.Map<Integer, String> names = new java.util.HashMap<>();
+        for (Profiles.Profile p : Profiles.all(c)) names.put(p.id, p.name);
         for (Workout w : all(c)) {
             Date date = new Date(w.start);
-            sb.append(d.format(date)).append(';').append(t.format(date)).append(';')
-                    .append(clean(w.device)).append(';').append(clean(w.source)).append(';')
+            sb.append(clean(names.get(w.profile))).append(';')
+                    .append(d.format(date)).append(';').append(t.format(date)).append(';')
+                    .append(clean(w.device)).append(';').append(clean(w.source)).append(';').append(clean(w.program)).append(';')
                     .append(dec(w.durationSec / 60.0)).append(';').append(dec(w.distance * f)).append(';')
                     .append(w.calories).append(';').append(w.avgHr).append(';').append(w.maxHr).append(';')
                     .append(dec(w.avgSpeed * f)).append(';').append(w.avgRpm).append(';').append(w.climbed).append(';')

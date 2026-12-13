@@ -47,7 +47,7 @@ public class MainActivity extends Activity implements Link.Observer {
     private static final int REQ_STORAGE = 7;
     private static final int REQ_IMPORT = 8;
 
-    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS}
+    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS, PROFILES, PROGRAMS, PROGRAM_EDIT}
 
     private Screen screen = Screen.HOME;
     private long detailId;
@@ -57,6 +57,9 @@ public class MainActivity extends Activity implements Link.Observer {
     private int graphSmooth = 5;
     // Übersicht
     private int statsPeriod = Stats.WEEK, statsMetric = 0, statsPage = 0, statsSel = -1;
+    private Stats.Bucket statsCurrent;
+    // Programm, das gerade bearbeitet wird
+    private Profiles.Program editing;
     private FrameLayout root;
     private final Link link = Link.get();
 
@@ -125,6 +128,9 @@ public class MainActivity extends Activity implements Link.Observer {
             } else if (demo.equals("seed")) {
                 seedExamples();
                 if (root != null) show(screen);
+            } else if (demo.equals("profiles")) {
+                seedProfiles();
+                if (root != null) show(screen);
             } else if (demo.equals("stop")) {
                 link.disconnect("Test beendet");
             }
@@ -143,7 +149,7 @@ public class MainActivity extends Activity implements Link.Observer {
             i.removeExtra("open");
             if (open.equals("stats")) show(Screen.STATS);
             else if (open.startsWith("graph")) {
-                List<Workout> all = Store.all(this);
+                List<Workout> all = Store.all(this, Profiles.activeId(this));
                 if (!all.isEmpty()) {
                     detailId = all.get(0).id;
                     show(Screen.GRAPH);
@@ -231,6 +237,15 @@ public class MainActivity extends Activity implements Link.Observer {
             case STATS:
                 v = buildStats();
                 break;
+            case PROFILES:
+                v = buildProfiles();
+                break;
+            case PROGRAMS:
+                v = buildPrograms();
+                break;
+            case PROGRAM_EDIT:
+                v = buildProgramEdit();
+                break;
             default:
                 v = buildHome();
         }
@@ -250,6 +265,7 @@ public class MainActivity extends Activity implements Link.Observer {
     private void back() {
         if (screen == Screen.DETAIL) show(detailBack);
         else if (screen == Screen.GRAPH) show(Screen.DETAIL);
+        else if (screen == Screen.PROGRAM_EDIT) show(Screen.PROGRAMS);
         else show(Screen.HOME);
     }
 
@@ -283,6 +299,7 @@ public class MainActivity extends Activity implements Link.Observer {
 
     private View buildHome() {
         LinearLayout v = page("Trainingsbuch", false);
+        v.addView(profileButton(), Ui.fillWidth(this, 8));
         statusView = Ui.text(this, "", 18, Ui.TEXT, true);
         statusView.setGravity(Gravity.CENTER_VERTICAL);
         int p = Ui.dp(this, 12);
@@ -320,7 +337,7 @@ public class MainActivity extends Activity implements Link.Observer {
         }
         v.addView(grid, Ui.fillWidth(this, 8));
 
-        int count = Store.all(this).size();
+        int count = Store.all(this, Profiles.activeId(this)).size();
         LinearLayout r1 = Ui.hbox(this);
         Button list = Ui.button(this, "Meine Trainings (" + count + ")", Ui.ACCENT);
         list.setOnClickListener(x -> show(Screen.LIST));
@@ -337,6 +354,17 @@ public class MainActivity extends Activity implements Link.Observer {
         v.addView(r1, Ui.fillWidth(this, 14));
 
         LinearLayout r2 = Ui.hbox(this);
+        LinearLayout rp = Ui.hbox(this);
+        Button progs = Ui.button(this, "Meine Programme", Ui.BLUE);
+        progs.setOnClickListener(x -> show(Screen.PROGRAMS));
+        Button profs = Ui.button(this, "Teilnehmer verwalten", Ui.PANEL_LIGHT);
+        profs.setOnClickListener(x -> show(Screen.PROFILES));
+        LinearLayout.LayoutParams lpp = Ui.weight(1);
+        lpp.rightMargin = Ui.dp(this, 8);
+        rp.addView(progs, lpp);
+        rp.addView(profs, Ui.weight(1));
+        v.addView(rp, Ui.fillWidth(this, 8));
+
         Button manual = Ui.button(this, "Von Hand eintragen", Ui.BLUE);
         manual.setOnClickListener(x -> show(Screen.MANUAL));
         Button help = Ui.button(this, "Hilfe", Ui.PANEL_LIGHT);
@@ -449,8 +477,9 @@ public class MainActivity extends Activity implements Link.Observer {
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("EE dd.MM.yyyy  HH:mm", Locale.GERMANY);
 
     private View buildList() {
-        LinearLayout v = page("Meine Trainings", true);
-        List<Workout> all = Store.all(this);
+        LinearLayout v = page("Trainings von " + Profiles.active(this).name, true);
+        v.addView(profileButton(), Ui.fillWidth(this, 8));
+        List<Workout> all = Store.all(this, Profiles.activeId(this));
         if (all.isEmpty()) {
             v.addView(Ui.text(this, "Noch keine Trainings gespeichert. Sobald die Konsole verbunden ist "
                     + "und Sie trainieren, erscheinen sie hier automatisch.", 18, Ui.MUTED, false), Ui.fillWidth(this, 16));
@@ -543,6 +572,8 @@ public class MainActivity extends Activity implements Link.Observer {
         addPair(g, "Tempo", w.avgSpeed > 0 ? String.format(Locale.GERMANY, "Ø %.1f · max %.1f %s", w.avgSpeed * f(), w.maxSpeed * f(), kmh()) : "–");
         if (w.avgRpm > 0) addPair(g, "U/min", "Ø " + w.avgRpm + " · max " + w.maxRpm);
         if (w.climbed > 0) addPair(g, "Höhe/Stufen", String.valueOf(w.climbed));
+        if (!TextUtils.isEmpty(w.program)) addPair(g, "Programm", w.program);
+        addPair(g, "Teilnehmer", Profiles.get(this, w.profile).name);
         if (!TextUtils.isEmpty(w.note)) addPair(g, "Notiz", w.note);
         v.addView(g, Ui.fillWidth(this, 8));
 
@@ -704,15 +735,29 @@ public class MainActivity extends Activity implements Link.Observer {
 
     private View buildStats() {
         LinearLayout v = page("Übersicht", true);
-        List<Workout> all = Store.all(this);
+        v.addView(profileButton(), Ui.fillWidth(this, 8));
+        List<Workout> all = Store.all(this, Profiles.activeId(this));
         LinearLayout pr = Ui.hbox(this);
         for (int i = 0; i < Stats.PERIOD_NAMES.length; i++) {
             final int p = i;
             Button b = Ui.button(this, Stats.PERIOD_NAMES[i], statsPeriod == i ? Ui.ACCENT : Ui.PANEL_LIGHT);
             b.setOnClickListener(x -> {
+                if (p == statsPeriod) return;
+                // beim Datum der ausgewählten Säule bleiben
+                Stats.Bucket cur = statsCurrent;
+                long anchor = System.currentTimeMillis();
+                if (cur != null) {
+                    anchor = cur.from;
+                    if (p < statsPeriod && !cur.workouts.isEmpty()) {
+                        anchor = cur.workouts.get(cur.workouts.size() - 1).start; // feiner: letztes Training darin
+                    } else if (statsPeriod == Stats.WEEK && p > statsPeriod) {
+                        anchor = cur.from + 3L * 24 * 3600 * 1000; // Donnerstag entscheidet über Monat/Jahr
+                    }
+                }
+                int[] pos = Stats.locate(anchor, p);
                 statsPeriod = p;
-                statsPage = 0;
-                statsSel = -1;
+                statsPage = pos[0];
+                statsSel = pos[1];
                 show(Screen.STATS);
             });
             LinearLayout.LayoutParams bl = Ui.weight(1);
@@ -778,8 +823,10 @@ public class MainActivity extends Activity implements Link.Observer {
         LinearLayout detail = Ui.vbox(this);
         v.addView(detail, Ui.fillWidth(this, 10));
         int dec = statsMetric == 1 || (statsMetric == 0 && statsPeriod >= Stats.MONTH) ? 1 : 0;
+        statsCurrent = bs.get(statsSel);
         bc.setData(vals, labels, dec, Ui.GREEN, statsSel, i -> {
             statsSel = i;
+            statsCurrent = bs.get(i);
             fillBucket(detail, bs.get(i));
         });
         fillBucket(detail, bs.get(statsSel));
@@ -836,6 +883,422 @@ public class MainActivity extends Activity implements Link.Observer {
         int shown = 0;
         for (int i = b.workouts.size() - 1; i >= 0 && shown < 31; i--, shown++) {
             box.addView(row(b.workouts.get(i)), Ui.fillWidth(this, 6));
+        }
+    }
+
+    // ---------- Teilnehmer ----------
+
+    /** Knopf oben auf den Seiten: zeigt das aktive Profil, Antippen wechselt es. */
+    private View profileButton() {
+        Profiles.Profile p = Profiles.active(this);
+        Button b = Ui.button(this, "Teilnehmer: " + p.name + "   (wechseln)", Ui.PANEL_LIGHT);
+        b.setOnClickListener(x -> chooseProfile());
+        return b;
+    }
+
+    private void chooseProfile() {
+        List<Profiles.Profile> list = Profiles.all(this);
+        String[] items = new String[list.size() + 1];
+        int act = Profiles.activeId(this);
+        for (int i = 0; i < list.size(); i++) items[i] = (list.get(i).id == act ? "✓ " : "    ") + list.get(i).name;
+        items[list.size()] = "Teilnehmer verwalten …";
+        new AlertDialog.Builder(this)
+                .setTitle("Wer trainiert?")
+                .setItems(items, (d, i) -> {
+                    if (i == list.size()) {
+                        show(Screen.PROFILES);
+                    } else {
+                        Profiles.setActive(this, list.get(i).id);
+                        statsSel = -1;
+                        show(screen == Screen.PROGRAM_EDIT || screen == Screen.DETAIL || screen == Screen.GRAPH ? Screen.HOME : screen);
+                    }
+                })
+                .show();
+    }
+
+    private View buildProfiles() {
+        LinearLayout v = page("Teilnehmer", true);
+        v.addView(Ui.text(this, "Vor dem Training oben den Teilnehmer wählen. Das Training wird dann bei ihm gespeichert. "
+                + "Alter, Gewicht und Geschlecht bekommt die Konsole mit dem Programm, damit sie die Kalorien richtig berechnet.",
+                15, Ui.MUTED, false), Ui.fillWidth(this, 6));
+        List<Profiles.Profile> list = Profiles.all(this);
+        List<Workout> all = Store.all(this);
+        List<Profiles.Program> progs = Profiles.programs(this);
+        int act = Profiles.activeId(this);
+        for (Profiles.Profile p : list) {
+            int n = 0, np = 0;
+            for (Workout w : all) if (w.profile == p.id) n++;
+            for (Profiles.Program pr : progs) if (pr.profile == p.id) np++;
+            LinearLayout r = Ui.vbox(this);
+            int pad = Ui.dp(this, 12);
+            r.setPadding(pad, pad, pad, pad);
+            r.setBackground(Ui.round(p.id == act ? Ui.PANEL_LIGHT : Ui.PANEL, Ui.dp(this, 10)));
+            r.addView(Ui.text(this, (p.id == act ? "✓ " : "") + p.name, 19, Ui.TEXT, true));
+            r.addView(Ui.text(this, String.format(Locale.GERMANY, "%d Jahre · %.0f kg · %s · %d Trainings · %d Programme",
+                    p.age, p.weightKg, p.male ? "männlich" : "weiblich", n, np), 15, Ui.MUTED, false));
+            r.setClickable(true);
+            r.setOnClickListener(x -> editProfile(p, false));
+            v.addView(r, Ui.fillWidth(this, 8));
+        }
+        Button add = Ui.button(this, "Neuen Teilnehmer anlegen", Ui.GREEN);
+        add.setEnabled(list.size() < Profiles.MAX);
+        add.setOnClickListener(x -> {
+            Profiles.Profile p = new Profiles.Profile();
+            p.id = Profiles.nextId(list);
+            editProfile(p, true);
+        });
+        v.addView(add, Ui.fillWidth(this, 14));
+        if (list.size() >= Profiles.MAX) {
+            v.addView(Ui.text(this, "Es sind schon " + Profiles.MAX + " Teilnehmer angelegt (das Höchste).", 14, Ui.MUTED, false));
+        }
+        return scroll(v);
+    }
+
+    private void editProfile(Profiles.Profile p, boolean isNew) {
+        LinearLayout f = Ui.vbox(this);
+        int pad = Ui.dp(this, 18);
+        f.setPadding(pad, Ui.dp(this, 8), pad, 0);
+        EditText name = field(f, "Name", p.name, false);
+        EditText age = field(f, "Alter (Jahre)", isNew ? "" : String.valueOf(p.age), true);
+        EditText weight = field(f, "Gewicht (kg)", isNew ? "" : String.format(Locale.GERMANY, "%.0f", p.weightKg), true);
+        final boolean[] male = {p.male};
+        Button g = Ui.button(this, male[0] ? "männlich" : "weiblich", Ui.PANEL_LIGHT);
+        g.setOnClickListener(x -> {
+            male[0] = !male[0];
+            g.setText(male[0] ? "männlich" : "weiblich");
+        });
+        f.addView(g, Ui.fillWidth(this, 10));
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(isNew ? "Neuer Teilnehmer" : "Teilnehmer bearbeiten")
+                .setView(f)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Speichern", (d, i) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty()) {
+                        toast("Bitte einen Namen eingeben.");
+                        return;
+                    }
+                    p.name = n;
+                    int a = (int) Math.round(Workout.num(age.getText().toString()));
+                    if (a >= 5 && a <= 110) p.age = a;
+                    double kg = Workout.num(weight.getText().toString());
+                    if (kg >= 15 && kg <= 250) p.weightKg = kg;
+                    p.male = male[0];
+                    List<Profiles.Profile> list = Profiles.all(this);
+                    boolean found = false;
+                    for (int k = 0; k < list.size(); k++) {
+                        if (list.get(k).id == p.id) {
+                            list.set(k, p);
+                            found = true;
+                        }
+                    }
+                    if (!found) list.add(p);
+                    Profiles.saveAll(this, list);
+                    if (isNew) Profiles.setActive(this, p.id);
+                    show(Screen.PROFILES);
+                });
+        if (!isNew && p.id != Profiles.FIRST) b.setNeutralButton("Löschen", (d, i) -> deleteProfile(p));
+        b.show();
+    }
+
+    private void deleteProfile(Profiles.Profile p) {
+        List<Workout> ws = Store.all(this, p.id);
+        new AlertDialog.Builder(this)
+                .setTitle(p.name + " löschen?")
+                .setMessage("Dabei werden auch " + ws.size() + " Trainings und alle Programme von " + p.name
+                        + " endgültig gelöscht.")
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Löschen", (d, i) -> {
+                    for (Workout w : ws) Store.delete(this, w);
+                    List<Profiles.Program> progs = Profiles.programs(this);
+                    for (int k = progs.size() - 1; k >= 0; k--) if (progs.get(k).profile == p.id) progs.remove(k);
+                    Profiles.savePrograms(this, progs);
+                    List<Profiles.Profile> list = Profiles.all(this);
+                    for (int k = list.size() - 1; k >= 0; k--) if (list.get(k).id == p.id) list.remove(k);
+                    Profiles.saveAll(this, list);
+                    if (Profiles.activeId(this) == p.id) Profiles.setActive(this, Profiles.FIRST);
+                    show(Screen.PROFILES);
+                })
+                .show();
+    }
+
+    // ---------- Eigene Programme ----------
+
+    private View buildPrograms() {
+        Profiles.Profile pr = Profiles.active(this);
+        LinearLayout v = page("Programme von " + pr.name, true);
+        v.addView(profileButton(), Ui.fillWidth(this, 8));
+        v.addView(Ui.text(this, "Ist das Tablet mit der Konsole verbunden, bekommt die Konsole die Programme aller "
+                + "Teilnehmer (zuerst die von " + pr.name + "). Dort steht der Name des Teilnehmers vor dem Programmnamen. "
+                + "Wählt man an der Konsole ein Programm, wird das Training bei diesem Teilnehmer gespeichert.",
+                15, Ui.MUTED, false), Ui.fillWidth(this, 6));
+        List<Profiles.Program> list = Profiles.programs(this, pr.id);
+        if (list.isEmpty()) {
+            v.addView(Ui.text(this, "Noch keine Programme.", 17, Ui.MUTED, false), Ui.fillWidth(this, 12));
+        }
+        for (Profiles.Program p : list) {
+            LinearLayout r = Ui.vbox(this);
+            int pad = Ui.dp(this, 12);
+            r.setPadding(pad, pad, pad, pad);
+            r.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
+            r.addView(Ui.text(this, p.name + "  ·  " + Profiles.Program.TYPE_NAMES[p.type], 18, Ui.TEXT, true));
+            r.addView(Ui.text(this, p.describe(f(), km()), 15, Ui.MUTED, false));
+            r.setClickable(true);
+            r.setOnClickListener(x -> {
+                editing = p.copy();
+                show(Screen.PROGRAM_EDIT);
+            });
+            v.addView(r, Ui.fillWidth(this, 8));
+        }
+        Button add = Ui.button(this, "Neues Programm", Ui.GREEN);
+        add.setOnClickListener(x -> {
+            Profiles.Program p = new Profiles.Program();
+            p.id = System.currentTimeMillis();
+            p.profile = pr.id;
+            p.name = "Programm " + (list.size() + 1);
+            editing = p;
+            show(Screen.PROGRAM_EDIT);
+        });
+        v.addView(add, Ui.fillWidth(this, 14));
+        return scroll(v);
+    }
+
+    /** Eingabefeld, das seinen Wert sofort ins bearbeitete Programm schreibt. */
+    private EditText liveField(LinearLayout v, String label, String value, boolean number, StrSink to) {
+        EditText e = field(v, label, value, number);
+        e.addTextChangedListener(new SimpleWatcher(to));
+        return e;
+    }
+
+    private interface StrSink {
+        void accept(String s);
+    }
+
+    private static String plain(double d) {
+        return d == Math.rint(d) ? String.valueOf((long) d) : String.format(Locale.GERMANY, "%.1f", d);
+    }
+
+    private View buildProgramEdit() {
+        Profiles.Program p = editing;
+        LinearLayout v = page("Programm", true);
+        if (p == null) return scroll(v);
+        liveField(v, "Name (kurz, erscheint an der Konsole)", p.name, false, s -> p.name = s.trim());
+        Button type = Ui.button(this, "Art: " + Profiles.Program.TYPE_NAMES[p.type], Ui.BLUE);
+        type.setOnClickListener(x -> new AlertDialog.Builder(this)
+                .setTitle("Art des Programms")
+                .setItems(Profiles.Program.TYPE_NAMES, (d, i) -> {
+                    p.type = i;
+                    if ((i == Profiles.Program.LEVEL_INTERVALS || i == Profiles.Program.HR_INTERVALS) && p.segments.isEmpty()) {
+                        boolean hr = i == Profiles.Program.HR_INTERVALS;
+                        int[][] def = hr ? new int[][]{{300, 100}, {240, 125}, {120, 140}, {240, 125}, {120, 140}, {300, 105}}
+                                : new int[][]{{300, 3}, {180, 8}, {120, 12}, {180, 8}, {120, 12}, {300, 4}};
+                        for (int[] s : def) p.segments.add(s.clone());
+                    }
+                    show(Screen.PROGRAM_EDIT);
+                })
+                .show());
+        v.addView(type, Ui.fillWidth(this, 12));
+        int t = p.type;
+        String[] help = {
+                "Feste Trainingszeit. Gelände und Stufe bestimmen, wie schwer es wird.",
+                "Ziel ist eine Strecke. Die Konsole zählt herunter, bis sie geschafft ist.",
+                "Ziel ist eine Menge Kalorien.",
+                "Die Konsole regelt die Stufe so, dass der Puls beim Zielwert bleibt (Brustgurt oder Handpuls nötig).",
+                "Sie legen Abschnitte mit eigener Dauer und Stufe fest, z. B. Aufwärmen, Berg, Erholung.",
+                "Sie legen Abschnitte mit eigener Dauer und Zielpuls fest. Die Konsole passt die Stufe an."};
+        v.addView(Ui.text(this, help[t], 15, Ui.MUTED, false), Ui.fillWidth(this, 6));
+        if (t == Profiles.Program.TIME || t == Profiles.Program.HEART) {
+            liveField(v, "Dauer in Minuten (10–99)", String.valueOf(p.minutes), true,
+                    s -> p.minutes = (int) Math.round(Workout.num(s)));
+        }
+        if (t == Profiles.Program.DISTANCE) {
+            liveField(v, "Strecke in " + km(), plain(Math.round(p.km * f() * 10) / 10.0), true,
+                    s -> p.km = Workout.num(s) / f());
+        }
+        if (t == Profiles.Program.CALORIES) {
+            liveField(v, "Kalorien (100–2000)", String.valueOf(p.kcal), true, s -> p.kcal = (int) Math.round(Workout.num(s)));
+        }
+        if (t == Profiles.Program.HEART) {
+            liveField(v, "Zielpuls (79–180)", String.valueOf(p.targetHr), true, s -> p.targetHr = (int) Math.round(Workout.num(s)));
+            Button mode = Ui.button(this, p.vigorous ? "Ausdauer (höherer Puls)" : "Fettverbrennung (ruhiger Puls)", Ui.PANEL_LIGHT);
+            mode.setOnClickListener(x -> {
+                p.vigorous = !p.vigorous;
+                mode.setText(p.vigorous ? "Ausdauer (höherer Puls)" : "Fettverbrennung (ruhiger Puls)");
+            });
+            v.addView(mode, Ui.fillWidth(this, 10));
+        }
+        if (t == Profiles.Program.TIME || t == Profiles.Program.DISTANCE || t == Profiles.Program.CALORIES) {
+            String[] tn = {"Hügel", "Zufall", "Flach"};
+            int[] tv = {Profiles.Program.HILL, Profiles.Program.RANDOM, Profiles.Program.FLAT};
+            LinearLayout r = Ui.hbox(this);
+            r.addView(Ui.text(this, "Gelände:", 16, Ui.MUTED, false));
+            for (int i = 0; i < tn.length; i++) {
+                final int val = tv[i];
+                Button b = Ui.button(this, tn[i], p.terrain == val ? Ui.ACCENT : Ui.PANEL_LIGHT);
+                b.setOnClickListener(x -> {
+                    p.terrain = val;
+                    show(Screen.PROGRAM_EDIT);
+                });
+                LinearLayout.LayoutParams bl = Ui.weight(1);
+                bl.leftMargin = Ui.dp(this, 6);
+                r.addView(b, bl);
+            }
+            v.addView(r, Ui.fillWidth(this, 12));
+        }
+        if (t <= Profiles.Program.HEART) {
+            liveField(v, t == Profiles.Program.HEART ? "Start-Stufe (1–20)" : "Stufe (1–20)", String.valueOf(p.level), true,
+                    s -> p.level = (int) Math.round(Workout.num(s)));
+        }
+        if (t == Profiles.Program.LEVEL_INTERVALS || t == Profiles.Program.HR_INTERVALS) {
+            boolean hr = t == Profiles.Program.HR_INTERVALS;
+            BarChart preview = new BarChart(this);
+            preview.setBackground(Ui.round(Ui.PANEL, Ui.dp(this, 10)));
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 150));
+            pl.topMargin = Ui.dp(this, 10);
+            v.addView(preview, pl);
+            Runnable refresh = () -> {
+                // Säulen je 30 Sekunden, damit lange Abschnitte breiter sind
+                List<Double> vals = new ArrayList<>();
+                List<String> labs = new ArrayList<>();
+                int tSec = 0;
+                for (int[] s : p.segments) {
+                    for (int k = 0; k < Math.max(1, s[0] / 30); k++) {
+                        vals.add((double) s[1]);
+                        labs.add((tSec / 60) + "'");
+                        tSec += 30;
+                    }
+                }
+                double[] va = new double[vals.size()];
+                for (int k = 0; k < va.length; k++) va[k] = vals.get(k);
+                preview.setData(va, labs.toArray(new String[0]), 0, hr ? Ui.RED : Ui.ACCENT, -1, null);
+            };
+            refresh.run();
+            TextView total = Ui.text(this, "", 16, Ui.TEXT, true);
+            v.addView(total, Ui.fillWidth(this, 6));
+            Runnable sum = () -> {
+                int s = p.totalSeconds();
+                total.setText(String.format(Locale.GERMANY, "Gesamt: %d:%02d Min. in %d Abschnitten", s / 60, s % 60, p.segments.size()));
+            };
+            sum.run();
+            for (int i = 0; i < p.segments.size(); i++) {
+                final int idx = i;
+                int[] seg = p.segments.get(i);
+                LinearLayout r = Ui.hbox(this);
+                r.addView(Ui.text(this, (i + 1) + ".", 16, Ui.MUTED, true), new LinearLayout.LayoutParams(Ui.dp(this, 32), -2));
+                EditText dur = Ui.edit(this, plain(seg[0] / 60.0), "Min.", true);
+                EditText val = Ui.edit(this, String.valueOf(seg[1]), hr ? "Puls" : "Stufe", true);
+                dur.addTextChangedListener(new SimpleWatcher(s -> {
+                    double m = Workout.num(s);
+                    seg[0] = Math.max(30, (int) Math.round(m * 2) * 30); // in halben Minuten
+                    sum.run();
+                    refresh.run();
+                }));
+                val.addTextChangedListener(new SimpleWatcher(s -> {
+                    seg[1] = (int) Math.round(Workout.num(s));
+                    refresh.run();
+                }));
+                LinearLayout.LayoutParams a = Ui.weight(1);
+                a.rightMargin = Ui.dp(this, 6);
+                r.addView(Ui.text(this, "Min.", 14, Ui.MUTED, false));
+                r.addView(dur, a);
+                r.addView(Ui.text(this, hr ? "Puls" : "Stufe", 14, Ui.MUTED, false));
+                LinearLayout.LayoutParams b2 = Ui.weight(1);
+                b2.rightMargin = Ui.dp(this, 6);
+                r.addView(val, b2);
+                Button del = Ui.button(this, "✕", Ui.PANEL_LIGHT);
+                del.setOnClickListener(x -> {
+                    p.segments.remove(idx);
+                    show(Screen.PROGRAM_EDIT);
+                });
+                r.addView(del);
+                v.addView(r, Ui.fillWidth(this, 6));
+            }
+            Button addSeg = Ui.button(this, "Abschnitt hinzufügen", Ui.PANEL_LIGHT);
+            addSeg.setEnabled(p.segments.size() < 30);
+            addSeg.setOnClickListener(x -> {
+                int[] last = p.segments.isEmpty() ? new int[]{120, hr ? 120 : 5} : p.segments.get(p.segments.size() - 1);
+                p.segments.add(new int[]{last[0], last[1]});
+                show(Screen.PROGRAM_EDIT);
+            });
+            v.addView(addSeg, Ui.fillWidth(this, 8));
+        }
+
+        LinearLayout r = Ui.hbox(this);
+        Button save = Ui.button(this, "Speichern", Ui.GREEN);
+        save.setOnClickListener(x -> {
+            String err = checkProgram(p);
+            if (err != null) {
+                info("Bitte prüfen", err);
+                return;
+            }
+            Profiles.saveProgram(this, p);
+            toast("Gespeichert");
+            show(Screen.PROGRAMS);
+        });
+        Button del = Ui.button(this, "Löschen", Ui.RED);
+        del.setOnClickListener(x -> new AlertDialog.Builder(this)
+                .setTitle("Programm löschen?")
+                .setMessage("„" + p.name + "“ wird gelöscht.")
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Löschen", (d, i) -> {
+                    Profiles.deleteProgram(this, p.id);
+                    show(Screen.PROGRAMS);
+                })
+                .show());
+        LinearLayout.LayoutParams sl = Ui.weight(2);
+        sl.rightMargin = Ui.dp(this, 8);
+        r.addView(save, sl);
+        r.addView(del, Ui.weight(1));
+        v.addView(r, Ui.fillWidth(this, 18));
+        return scroll(v);
+    }
+
+    private String checkProgram(Profiles.Program p) {
+        if (p.name.isEmpty()) return "Bitte einen Namen eingeben.";
+        int t = p.type;
+        if ((t == Profiles.Program.TIME || t == Profiles.Program.HEART) && (p.minutes < 10 || p.minutes > 99))
+            return "Die Dauer muss zwischen 10 und 99 Minuten liegen.";
+        if (t == Profiles.Program.DISTANCE && (p.km < 0.2 || p.km > 100))
+            return "Die Strecke muss zwischen 0,2 und 100 km liegen.";
+        if (t == Profiles.Program.CALORIES && (p.kcal < 100 || p.kcal > 2000))
+            return "Die Kalorien müssen zwischen 100 und 2000 liegen.";
+        if (t == Profiles.Program.HEART && (p.targetHr < 79 || p.targetHr > 180))
+            return "Der Zielpuls muss zwischen 79 und 180 liegen.";
+        if (t <= Profiles.Program.HEART && (p.level < 1 || p.level > 20))
+            return "Die Stufe muss zwischen 1 und 20 liegen.";
+        if (t == Profiles.Program.LEVEL_INTERVALS || t == Profiles.Program.HR_INTERVALS) {
+            if (p.segments.isEmpty()) return "Bitte mindestens einen Abschnitt anlegen.";
+            int s = p.totalSeconds();
+            if (s < 600 || s > 99 * 60) return "Alle Abschnitte zusammen müssen zwischen 10 und 99 Minuten dauern.";
+            for (int i = 0; i < p.segments.size(); i++) {
+                int val = p.segments.get(i)[1];
+                if (t == Profiles.Program.LEVEL_INTERVALS && (val < 1 || val > 20))
+                    return "Abschnitt " + (i + 1) + ": Die Stufe muss zwischen 1 und 20 liegen.";
+                if (t == Profiles.Program.HR_INTERVALS && (val < 79 || val > 180))
+                    return "Abschnitt " + (i + 1) + ": Der Puls muss zwischen 79 und 180 liegen.";
+            }
+        }
+        return null;
+    }
+
+    private static final class SimpleWatcher implements android.text.TextWatcher {
+        private final StrSink to;
+
+        SimpleWatcher(StrSink to) {
+            this.to = to;
+        }
+
+        @Override
+        public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int a, int b, int c) {
+        }
+
+        @Override
+        public void afterTextChanged(android.text.Editable s) {
+            to.accept(s.toString());
         }
     }
 
@@ -941,6 +1404,7 @@ public class MainActivity extends Activity implements Link.Observer {
             }
             w.id = w.start;
             w.source = "von Hand";
+            w.profile = Profiles.activeId(this);
             w.device = devices[dev[0]];
             w.durationSec = (int) Math.round(Workout.num(min.getText().toString()) * 60);
             w.distance = Workout.num(dist.getText().toString()) / f(); // intern immer km
@@ -1030,6 +1494,16 @@ public class MainActivity extends Activity implements Link.Observer {
                 + "• Zeigt die Konsole Meilen, oben auf der Startseite „Einheit“ umstellen.\n"
                 + "• Klappt etwas nicht: „Verbindungsprotokoll“ → „Protokoll speichern“ und die Datei schicken.\n"
                 + "• „Probelauf“ im Protokoll zeigt mit einer nachgebauten Konsole, wie ein Training aussieht.\n\n"
+                + "Teilnehmer\n\n"
+                + "• Oben auf der Startseite „Teilnehmer“ antippen und auswählen, wer trainiert. Das Training wird bei "
+                + "diesem Teilnehmer gespeichert. Liste und Übersicht zeigen immer die Trainings des gewählten Teilnehmers.\n"
+                + "• Unter „Teilnehmer“ lassen sich bis zu 10 weitere Personen anlegen (Name, Alter, Gewicht, Geschlecht).\n\n"
+                + "Eigene Programme\n\n"
+                + "• Unter „Meine Programme“ legt jeder Teilnehmer eigene Programme an: feste Zeit, Strecke, Kalorien, "
+                + "Puls halten oder Intervalle mit eigener Stufe bzw. eigenem Puls je Abschnitt.\n"
+                + "• Ist das Tablet verbunden, fragt die Konsole die Programme ab. Sie erscheinen dort mit dem Namen des "
+                + "Teilnehmers davor. Wählt man eines aus, wird das Training automatisch bei diesem Teilnehmer gespeichert.\n"
+                + "• Fehlt ein neues Programm an der Konsole, das Kabel kurz ab- und wieder anstecken.\n\n"
                 + "Diagramme\n\n"
                 + "• In einem Training auf „Diagramm groß anzeigen“ tippen. Unten lassen sich Puls, Tempo, U/min, Watt, "
                 + "Steigung und Stufe ein- und ausschalten. Mit dem Finger über das Diagramm fahren zeigt die Werte.\n"
@@ -1082,6 +1556,51 @@ public class MainActivity extends Activity implements Link.Observer {
             if (AutoExport.allowed(this) && afterPermission != null) afterPermission.run();
             else toast("Ohne Erlaubnis kann nichts im Download-Ordner gespeichert werden.");
             afterPermission = null;
+        }
+    }
+
+    /** Beispiel-Teilnehmer und -Programme für den Test. */
+    private void seedProfiles() {
+        List<Profiles.Profile> list = Profiles.all(this);
+        if (list.size() == 1) {
+            String[] names = {"Mama", "Lena"};
+            int[] ages = {48, 14};
+            double[] kg = {64, 50};
+            for (int i = 0; i < names.length; i++) {
+                Profiles.Profile p = new Profiles.Profile();
+                p.id = Profiles.nextId(list);
+                p.name = names[i];
+                p.age = ages[i];
+                p.weightKg = kg[i];
+                p.male = false;
+                list.add(p);
+            }
+            Profiles.saveAll(this, list);
+        }
+        if (Profiles.programs(this).isEmpty()) {
+            Profiles.Program a = new Profiles.Program();
+            a.id = 1;
+            a.name = "Berg 30";
+            a.type = Profiles.Program.TIME;
+            a.minutes = 30;
+            a.terrain = Profiles.Program.HILL;
+            a.level = 6;
+            Profiles.saveProgram(this, a);
+            Profiles.Program b = new Profiles.Program();
+            b.id = 2;
+            b.name = "Intervalle";
+            b.type = Profiles.Program.LEVEL_INTERVALS;
+            int[][] segs = {{300, 3}, {180, 8}, {120, 12}, {180, 8}, {120, 12}, {300, 4}};
+            for (int[] x : segs) b.segments.add(x);
+            Profiles.saveProgram(this, b);
+            Profiles.Program c = new Profiles.Program();
+            c.id = 3;
+            c.profile = list.get(list.size() - 1).id;
+            c.name = "Puls 130";
+            c.type = Profiles.Program.HEART;
+            c.minutes = 25;
+            c.targetHr = 130;
+            Profiles.saveProgram(this, c);
         }
     }
 
