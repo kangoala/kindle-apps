@@ -38,12 +38,22 @@ public class GameSession {
         public final String name;
         public final String device;
         public boolean connected = true;
+        public int bot; // 0 = Mensch, 1/2 = Computer
 
         LobbyEntry(String name, String device) {
             this.name = name;
             this.device = device;
         }
+
+        LobbyEntry(String name, int bot) {
+            this.name = name;
+            this.device = COMPUTER;
+            this.bot = bot;
+        }
     }
+
+    /** Geräte-Kennung der Computer-Mitspieler (sie gehören keinem Tablet). */
+    public static final String COMPUTER = "computer";
 
     public final boolean isHost;
     public final String myDevice;
@@ -79,10 +89,14 @@ public class GameSession {
 
     // ================================================================= Gastgeber
 
-    public static GameSession host(Config cfg, List<String> localNames, boolean network, String device, Poster poster) throws IOException {
+    public static GameSession host(Config cfg, List<String> localNames, int[] bots, boolean network, String device, Poster poster) throws IOException {
         GameSession s = new GameSession(true, device, poster);
         s.config = cfg;
-        for (String n : localNames) s.lobby.add(new LobbyEntry(s.uniqueName(n), device));
+        for (int i = 0; i < localNames.size(); i++) {
+            String n = s.uniqueName(localNames.get(i));
+            int bot = bots != null && i < bots.length ? bots[i] : 0;
+            s.lobby.add(bot > 0 ? new LobbyEntry(n, bot) : new LobbyEntry(n, device));
+        }
         if (network) s.startServer(Connection.PORT);
         s.rebuildLobbyView();
         return s;
@@ -243,6 +257,7 @@ public class GameSession {
                 JSONObject p = new JSONObject();
                 p.put("name", e.name);
                 p.put("host", e.device.equals(myDevice));
+                p.put("bot", e.bot);
                 ps.put(p);
             }
             o.put("players", ps);
@@ -266,7 +281,7 @@ public class GameSession {
             List<String[]> ps = new ArrayList<>();
             List<LobbyEntry> order = new ArrayList<>(lobby);
             if (testSeed == 0) java.util.Collections.shuffle(order); // zufällige Reihenfolge
-            for (LobbyEntry e : order) ps.add(new String[]{e.name, e.device});
+            for (LobbyEntry e : order) ps.add(new String[]{e.name, e.device, String.valueOf(e.bot)});
             engine = new Engine(config, ps, testSeed != 0 ? testSeed : System.nanoTime());
         }
         broadcast();
@@ -277,7 +292,7 @@ public class GameSession {
         GameSession s = new GameSession(true, device, poster);
         s.config = e.config;
         s.engine = e;
-        for (Engine.Player p : e.players) s.lobby.add(new LobbyEntry(p.name, p.device));
+        for (Engine.Player p : e.players) s.lobby.add(p.bot > 0 ? new LobbyEntry(p.name, p.bot) : new LobbyEntry(p.name, p.device));
         s.rebuildLobbyView();
         s.broadcast();
         return s;
@@ -303,6 +318,18 @@ public class GameSession {
         synchronized (this) {
             if (engine != null || index < 0 || index >= lobby.size()) return;
             lobby.remove(index);
+            rebuildLobbyView();
+        }
+        broadcast();
+    }
+
+    /** Gastgeber: Computer-Mitspieler hinzufügen (Stufe 1 gemütlich, 2 schlau). */
+    public void addComputer(int level) {
+        synchronized (this) {
+            if (engine != null || lobby.size() >= Engine.MAX_PLAYERS) return;
+            int n = 1;
+            for (LobbyEntry e : lobby) if (e.bot > 0) n++;
+            lobby.add(new LobbyEntry(uniqueName("Computer " + n), level));
             rebuildLobbyView();
         }
         broadcast();
@@ -383,7 +410,46 @@ public class GameSession {
             }
         }
         notifyChanged();
+        scheduleComputer();
     }
+
+    private volatile boolean botBusy = false;
+
+    /** Ist ein Computer am Zug, spielt er nach einer kurzen Pause (damit man zusehen kann). */
+    private void scheduleComputer() {
+        if (!isHost || closed) return;
+        synchronized (this) {
+            if (engine == null || Engine.OVER.equals(engine.phase) || engine.currentPlayer().bot == 0 || botBusy) return;
+            botBusy = true;
+        }
+        final long wait = Engine.ROLL.equals(engine.phase) ? botDelay * 3 / 2 : botDelay;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException ignored) {
+                }
+                boolean changed = false;
+                synchronized (GameSession.this) {
+                    botBusy = false;
+                    if (!closed && engine != null && !Engine.OVER.equals(engine.phase) && engine.currentPlayer().bot > 0) {
+                        try {
+                            de.bb6.staedtereise.game.Ai.act(engine);
+                            changed = true;
+                        } catch (Engine.RuleException ignored) {
+                        }
+                    }
+                }
+                if (changed) broadcast();
+            }
+        }, "computer");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Pause vor jedem Computer-Schritt in Millisekunden. */
+    public long botDelay = 1300;
 
     // ================================================================= Mitspieler
 

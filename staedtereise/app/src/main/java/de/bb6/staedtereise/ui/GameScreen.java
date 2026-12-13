@@ -310,7 +310,7 @@ public class GameScreen implements BoardView.Listener {
         if (over()) {
             turnLabel.setText("Spielende");
         } else if (curP != null) {
-            turnLabel.setText(myTurn && mineCount() == 1 ? "Du bist dran!" : curP.optString("name") + " ist dran");
+            turnLabel.setText(myTurn && mineCount() == 1 ? "Du bist dran!" : (curP.optInt("bot") > 0 ? "🤖 " : "") + curP.optString("name") + " ist dran");
         }
         dice.set(view.optInt("die"), true);
         actionBox.setVisibility(over() ? View.GONE : View.VISIBLE);
@@ -321,7 +321,8 @@ public class GameScreen implements BoardView.Listener {
         if (flyMode) {
             messageView.setText("Tippe auf den Flughafen (blau blinkend), zu dem du fliegen möchtest.");
         } else if (!myTurn && !over() && curP != null) {
-            messageView.setText(view.optString("msg") + "\n\nWarte auf " + curP.optString("name") + " …");
+            messageView.setText(view.optString("msg") + "\n\n" + (curP.optInt("bot") > 0 ? "🤖 " + curP.optString("name") + " (Computer) ist am Zug …"
+                    : "Warte auf " + curP.optString("name") + " …"));
         } else {
             String msg = view.optString("msg");
             if (myTurn && "ROLL".equals(phase)) msg += "\n\n" + curP.optString("name") + ": Bitte würfeln" + (canFly ? " oder fliegen." : ".");
@@ -371,6 +372,7 @@ public class GameScreen implements BoardView.Listener {
             row.addView(d, Ui.margins(new LinearLayout.LayoutParams(Ui.dp(ctx, 16), Ui.dp(ctx, 16)), 0, 0, Ui.dp(ctx, 8), 0));
             StringBuilder sb = new StringBuilder();
             sb.append(p.optString("name"));
+            if (p.optInt("bot") > 0) sb.append(" 🤖");
             if (p.optInt("rank") > 0) sb.append(p.optInt("rank") == 1 ? "  🏆 Platz 1" : "  Platz " + p.optInt("rank"));
             if (!p.optBoolean("conn", true)) sb.append("  (nicht verbunden)");
             sb.append("\n").append(p.optInt("done")).append(" von ").append(p.optInt("total")).append(" Zielen · Heimat ")

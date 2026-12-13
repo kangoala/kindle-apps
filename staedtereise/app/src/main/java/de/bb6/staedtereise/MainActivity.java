@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import de.bb6.staedtereise.game.Ai;
 import de.bb6.staedtereise.game.Config;
 import de.bb6.staedtereise.game.Engine;
 import de.bb6.staedtereise.net.Connection;
@@ -95,13 +96,13 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         Config cfg = new Config();
         if ("hotseat".equals(mode)) {
             names.add("Ben");
-            names.add("Clara");
+            names.add("Computer");
         } else {
             names.add("Ben"); // gemischt: zwei Spieler hier, zwei am Test-Tablet
             cfg.secret = true;
         }
         try {
-            session = GameSession.host(cfg, names, "lobby".equals(mode), device, poster);
+            session = GameSession.host(cfg, names, "hotseat".equals(mode) ? new int[]{0, 0, 2} : null, "lobby".equals(mode), device, poster);
             session.testSeed = 42;
         } catch (Exception e) {
             onMessage(e.getMessage());
@@ -297,9 +298,37 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
     }
 
     private void addNameField(final LinearLayout list, final List<EditText> fields, String value, boolean removable) {
+        addNameField(list, fields, value, removable, -1);
+    }
+
+    /** bot: -1 = ohne Computer-Schalter, 0 = Mensch, 1/2 = Computer gemütlich/schlau. */
+    private void addNameField(final LinearLayout list, final List<EditText> fields, String value, boolean removable, int bot) {
         final LinearLayout row = Ui.hbox(this);
         final EditText e = Ui.edit(this, value, fields.isEmpty() ? "Dein Name" : "Name Mitspieler " + (fields.size() + 1));
+        final int[] level = {Math.max(0, bot)};
+        e.setTag(level);
         row.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        if (bot >= 0) {
+            final Button kind = Ui.smallButton(this, "", Ui.PANEL_LIGHT);
+            final Runnable show = new Runnable() {
+                @Override
+                public void run() {
+                    kind.setText(level[0] == 0 ? "👤 Mensch" : "🤖 " + Ai.LEVEL_NAME[level[0]]);
+                    kind.setBackground(Ui.round(level[0] == 0 ? Ui.PANEL_LIGHT : Ui.PURPLE, Ui.dp(MainActivity.this, 10)));
+                }
+            };
+            show.run();
+            kind.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    level[0] = (level[0] + 1) % 3;
+                    String n = e.getText().toString().trim();
+                    if (level[0] > 0 && n.isEmpty()) e.setText("Computer");
+                    show.run();
+                }
+            });
+            row.addView(kind, Ui.margins(new LinearLayout.LayoutParams(Ui.dp(this, 170), -2), Ui.dp(this, 6), 0, 0, 0));
+        }
         if (removable) {
             Button x = Ui.smallButton(this, "✕", Ui.PANEL_LIGHT);
             x.setOnClickListener(new View.OnClickListener() {
@@ -334,15 +363,36 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         final List<EditText> nameFields = new ArrayList<>();
         addNameField(nameList, nameFields, prefs.getString("name", ""), false);
         String extra = prefs.getString("extraNames", "");
-        if (!extra.isEmpty()) for (String n : extra.split("\n")) addNameField(nameList, nameFields, n, true);
-        Button add = Ui.smallButton(this, "+ weiteren Spieler an diesem Tablet", Ui.PANEL_LIGHT);
+        String extraBots = prefs.getString("extraBots", "");
+        if (!extra.isEmpty()) {
+            String[] en = extra.split("\n");
+            for (int i = 0; i < en.length; i++) {
+                int lv = i < extraBots.length() ? extraBots.charAt(i) - '0' : 0;
+                addNameField(nameList, nameFields, en[i], true, Math.max(0, Math.min(2, lv)));
+            }
+        }
+        LinearLayout addRow = Ui.hbox(this);
+        Button add = Ui.smallButton(this, "+ Mitspieler hier", Ui.PANEL_LIGHT);
         add.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (nameFields.size() < Engine.MAX_PLAYERS) addNameField(nameList, nameFields, "", true);
+                if (nameFields.size() < Engine.MAX_PLAYERS) addNameField(nameList, nameFields, "", true, 0);
             }
         });
-        left.addView(add, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        addRow.addView(add, new LinearLayout.LayoutParams(0, -2, 1));
+        Button addBot = Ui.smallButton(this, "+ 🤖 Computer", Ui.PURPLE);
+        addBot.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (nameFields.size() >= Engine.MAX_PLAYERS) return;
+                int n = 1;
+                for (EditText e : nameFields) if (((int[]) e.getTag())[0] > 0) n++;
+                addNameField(nameList, nameFields, "Computer " + n, true, 2);
+            }
+        });
+        addRow.addView(addBot, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), Ui.dp(this, 6), 0, 0, 0));
+        left.addView(addRow, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        left.addView(Ui.text(this, "Tippe auf „👤 Mensch“, um einen Platz vom Computer spielen zu lassen (gemütlich oder schlau).", 14, Ui.MUTED, false));
 
         LinearLayout right = Ui.panel(this);
         cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
@@ -412,13 +462,18 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         local.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                List<String> names = names(nameFields);
+                List<Integer> bots = new ArrayList<>();
+                List<String> names = names(nameFields, bots);
                 if (names.size() < 2) {
-                    onMessage("Für ein Spiel an einem Tablet bitte mindestens 2 Namen eintragen.");
+                    onMessage("Bitte mindestens 2 Spieler eintragen (auch Computer zählen).");
+                    return;
+                }
+                if (!bots.contains(0)) {
+                    onMessage("Mindestens ein Mensch muss mitspielen.");
                     return;
                 }
                 read.run();
-                openGame(cfg, names, false);
+                openGame(cfg, names, bots, false);
             }
         });
         go.addView(local, new LinearLayout.LayoutParams(0, -2, 1));
@@ -426,13 +481,14 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         net.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                List<String> names = names(nameFields);
-                if (names.isEmpty()) {
+                List<Integer> bots = new ArrayList<>();
+                List<String> names = names(nameFields, bots);
+                if (names.isEmpty() || bots.get(0) != 0) {
                     onMessage("Bitte gib deinen Namen ein.");
                     return;
                 }
                 read.run();
-                openGame(cfg, names, true);
+                openGame(cfg, names, bots, true);
             }
         });
         go.addView(net, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), Ui.dp(this, 10), 0, 0, 0));
@@ -448,24 +504,33 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         setContentView(page(c));
     }
 
-    private List<String> names(List<EditText> fields) {
+    private List<String> names(List<EditText> fields, List<Integer> bots) {
         List<String> names = new ArrayList<>();
+        StringBuilder lv = new StringBuilder();
         for (EditText e : fields) {
             String n = e.getText().toString().trim();
-            if (!n.isEmpty() && !names.contains(n)) names.add(n);
+            if (!n.isEmpty() && !names.contains(n)) {
+                names.add(n);
+                int b = ((int[]) e.getTag())[0];
+                bots.add(b);
+                if (names.size() > 1) lv.append(b);
+            }
         }
         if (!names.isEmpty()) {
             prefs.edit().putString("name", names.get(0))
-                    .putString("extraNames", TextUtils.join("\n", names.subList(1, names.size()))).apply();
+                    .putString("extraNames", TextUtils.join("\n", names.subList(1, names.size())))
+                    .putString("extraBots", lv.toString()).apply();
         }
         return names;
     }
 
-    private void openGame(Config cfg, List<String> names, boolean network) {
+    private void openGame(Config cfg, List<String> names, List<Integer> botList, boolean network) {
+        int[] bots = new int[botList.size()];
+        for (int i = 0; i < bots.length; i++) bots[i] = botList.get(i);
         demo = false;
         prefs.edit().remove("save").apply();
         try {
-            session = GameSession.host(cfg, names, network, device, poster);
+            session = GameSession.host(cfg, names, bots, network, device, poster);
         } catch (Exception e) {
             new AlertDialog.Builder(this).setTitle("Spiel konnte nicht eröffnet werden")
                     .setMessage("Der Netzwerk-Anschluss ist belegt. Bitte die App ganz schließen und neu starten.\n\n" + e.getMessage())
@@ -547,7 +612,22 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             for (int i = 0; ps != null && i < ps.length(); i++) {
                 JSONObject p = ps.optJSONObject(i);
                 count++;
-                right.addView(Ui.text(this, "● " + p.optString("name") + (p.optBoolean("host") ? "  (Gastgeber-Tablet)" : ""), 18, Ui.TEXT, false));
+                int bl = p.optInt("bot");
+                LinearLayout prow = Ui.hbox(this);
+                prow.addView(Ui.text(this, "● " + p.optString("name") + (bl > 0 ? "  🤖 Computer (" + Ai.LEVEL_NAME[bl] + ")"
+                        : p.optBoolean("host") ? "  (Gastgeber-Tablet)" : ""), 18, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+                if (session.isHost && (bl > 0 || (p.optBoolean("host") && i > 0))) {
+                    final int idx = i;
+                    Button x = Ui.smallButton(this, "✕", Ui.PANEL_LIGHT);
+                    x.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            session.removeLobbyPlayer(idx);
+                        }
+                    });
+                    prow.addView(x);
+                }
+                right.addView(prow);
             }
         }
         if (count < 2) right.addView(Ui.text(this, "Mindestens 2 Spieler nötig.", 14, Ui.MUTED, false));
@@ -563,6 +643,19 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 }
             });
             right.addView(add, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+            LinearLayout bots = Ui.hbox(this);
+            for (int k = 1; k <= 2; k++) {
+                final int level = k;
+                Button b = Ui.smallButton(this, "+ 🤖 Computer " + Ai.LEVEL_NAME[k], Ui.PURPLE);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        session.addComputer(level);
+                    }
+                });
+                bots.addView(b, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), k == 2 ? Ui.dp(this, 6) : 0, 0, 0, 0));
+            }
+            right.addView(bots, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(this, 6), 0, 0));
         }
 
         c.addView(Ui.spacer(this, 14));

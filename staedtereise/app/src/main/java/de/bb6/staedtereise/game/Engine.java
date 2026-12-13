@@ -35,6 +35,8 @@ public class Engine {
         public int rank; // 0 = noch unterwegs
         public boolean connected = true;
         public int steps, flights, turns;
+        /** 0 = Mensch, 1 = Computer gemütlich, 2 = Computer schlau. */
+        public int bot;
 
         public int visitedCount() {
             int n = 0;
@@ -79,6 +81,7 @@ public class Engine {
             p.id = i;
             p.name = people.get(i)[0];
             p.device = people.get(i)[1];
+            if (people.get(i).length > 2) p.bot = Integer.parseInt(people.get(i)[2]);
             int hr = homeRegions.get(i % regions);
             p.home = decks.get(hr).remove(0);
             p.pos = p.home;
@@ -359,6 +362,7 @@ public class Engine {
             o.put("steps", p.steps);
             o.put("turns", p.turns);
             o.put("flights", p.flights);
+            o.put("bot", p.bot);
             if (own || !config.secret || OVER.equals(phase)) {
                 JSONArray ts = new JSONArray();
                 for (int k = 0; k < p.targets.length; k++) {
@@ -412,6 +416,7 @@ public class Engine {
             q.put("steps", p.steps);
             q.put("turns", p.turns);
             q.put("flights", p.flights);
+            q.put("bot", p.bot);
             JSONArray t = new JSONArray(), vi = new JSONArray();
             for (int k = 0; k < p.targets.length; k++) {
                 t.put(p.targets[k]);
@@ -447,6 +452,7 @@ public class Engine {
             p.steps = q.optInt("steps");
             p.turns = q.optInt("turns");
             p.flights = q.optInt("flights");
+            p.bot = q.optInt("bot");
             JSONArray t = q.getJSONArray("targets"), vi = q.getJSONArray("visited");
             p.targets = new int[t.length()];
             p.visited = new boolean[t.length()];

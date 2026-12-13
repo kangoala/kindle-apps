@@ -12,6 +12,7 @@ Eigene Umsetzung mit eigenem Namen, eigener Karte (echte Städte, Strecken selbs
 - Optionen: Bei 6 nochmal, Zielkarten verdeckt, Spielende beim Ersten oder alle Plätze
 - WLAN: ein Tablet eröffnet, die anderen treten bei; jeder sieht nur seine eigenen Zielkarten
 - Gemischt: an jedem Tablet (Gastgeber und Beitretende) können mehrere Spieler sitzen (höchstens 6 insgesamt)
+- Computer-Mitspieler wählbar („gemütlich“ oder „schlau“), auch im WLAN-Spiel (Gastgeber fügt sie hinzu)
 - Spiele an einem Tablet werden automatisch gespeichert („Weiterspielen“)
 
 ## Bauen

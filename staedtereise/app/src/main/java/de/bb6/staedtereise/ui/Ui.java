@@ -27,6 +27,7 @@ public final class Ui {
     public static final int MUTED = Color.parseColor("#AFBCD4");
     public static final int GREEN = Color.parseColor("#3E9B58");
     public static final int RED = Color.parseColor("#C8483B");
+    public static final int PURPLE = Color.parseColor("#7B5CC8");
     public static final int SKY = Color.parseColor("#3A8FD6");
 
     /** Farben der sechs Gebiete (Kartenfarben). */

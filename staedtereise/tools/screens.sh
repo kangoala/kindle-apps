@@ -9,6 +9,8 @@ adb install -r Staedtereise.apk
 adb shell settings put global window_animation_scale 0
 adb shell am start -n $PKG/.MainActivity; shot 01_start 6
 tap "Neues Spiel"; shot 02_vorauswahl
+tap "+ 🤖 Computer"; tap "+ 🤖 Computer"; shot 02b_vorauswahl_computer 1
+tap "🤖 schlau"; shot 02c_computer_umgestellt 1
 tap "Spielregeln"; adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity; sleep 4; tap "Spielregeln"; shot 03_regeln
 
@@ -20,6 +22,8 @@ tap "Würfeln"; shot 06_gewuerfelt 2
 tap "Test-Zug"; shot 07_gezogen 3
 for i in 1 2 3 4 5; do
   tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 2
+  shot 07b_runde_$i 0
+  sleep 5
 done
 shot 08_nach_zuegen 1
 tap "Fliegen"; shot 09_fliegen 2
@@ -35,11 +39,11 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo lobby; sleep 4
 adb forward tcp:47826 tcp:47826
 java -cp bot:json.jar JoinBot 127.0.0.1 300 > shots/bot.log 2>&1 &
-shot 14_lobby 8
+sleep 8; tap "Computer schlau"; shot 14_lobby 2
 tap "Spiel starten"; shot 15_wlan_spiel 3
 for i in 1 2 3 4 5 6; do
   tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 3
-  tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 9
+  tap "Würfeln"; sleep 1; tap "Test-Zug"; sleep 12
   shot 16_wlan_runde_$i 1
 done
 
