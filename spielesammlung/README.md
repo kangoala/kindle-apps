@@ -20,3 +20,10 @@ Eine App, die alle Spiele aus diesem Repository enthält – eine einzige APK f�
 
 Jedes Spiel behält Paket, Klassen, WLAN-Port, NSD-Typ und Spielstand-Datei der Einzel-App.
 Ein neues Spiel kommt dazu, indem man eine Zeile in `games.txt` ergänzt.
+
+## Neue Android-Versionen
+
+Die Sammlung hat `targetSdk 34` (Android 14) und läuft von Android 4.4 bis 15 (getestet im Emulator: 4.4, 7.1, 14, 15).
+Wo ein eingebautes Programm etwas für neue Android-Versionen braucht, das es selbst noch nicht hat,
+passt `patches/<ordner>.py` die Kopie beim Bauen an (zurzeit nur das Trainingsbuch: Hintergrund-Dienst,
+USB-Erlaubnis, Bluetooth-Erlaubnisse, Download-Ordner, Updates nur über die Sammlung).

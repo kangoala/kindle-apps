@@ -12,8 +12,9 @@ android {
     defaultConfig {
         applicationId 'de.bb6.spielesammlung'
         minSdk 19
-        //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
-        targetSdk 25
+        // Läuft von Android 4.4 (altes Fire OS) über 7.1 (Kindle mit Lineage) bis zu aktuellen Handys.
+        // 34 = Android 14: neue Android-Versionen installieren die App ohne Warnung.
+        targetSdk 34
         versionCode run
         versionName "1.${run}"
     }

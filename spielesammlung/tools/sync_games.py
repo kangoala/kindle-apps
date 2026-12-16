@@ -71,7 +71,32 @@ def rename_resources(res_src, res_dst, prefix):
                 open(dst, "w", encoding="utf-8").write(fix(open(src, encoding="utf-8").read()))
             else:
                 shutil.copy(src, dst)
-    return fix
+    return fix, names
+
+
+def fix_java(java_dir, names, prefix):
+    """R.drawable.karte -> R.drawable.<spiel>_karte (android.R bleibt unberührt)."""
+    pat = re.compile(r'(?<![\w.])((?:[\w.]+\.)?R\.\w+\.)(\w+)\b')
+    for root, _, files in os.walk(java_dir):
+        for f in files:
+            if not f.endswith(".java"):
+                continue
+            path = os.path.join(root, f)
+            text = open(path, encoding="utf-8").read()
+            new = pat.sub(lambda m: m.group(1) + (prefix + m.group(2) if m.group(2) in names
+                                                  and not m.group(1).startswith("android.") else m.group(2)), text)
+            if new != text:
+                open(path, "w", encoding="utf-8").write(new)
+
+
+def apply_patch(d, main_dir):
+    """Kleine Anpassungen für neue Android-Versionen, falls das Spiel sie noch nicht selbst hat."""
+    p = os.path.join(HERE, "patches", d + ".py")
+    if os.path.exists(p):
+        ns = {}
+        exec(compile(open(p, encoding="utf-8").read(), p, "exec"), ns)
+        ns["apply"](main_dir)
+        print(f"  Anpassungen aus patches/{d}.py angewendet")
 
 
 def make_manifest(src, dst, fix, namespace):
@@ -82,6 +107,9 @@ def make_manifest(src, dst, fix, namespace):
     activities = []
     new_app = ET.Element("application")
     for child in list(app):
+        n = child.get(A + "name")
+        if n and n.startswith("."):
+            child.set(A + "name", namespace + n)
         if child.tag == "activity":
             for f in list(child.findall("intent-filter")):
                 cats = [c.get(A + "name") for c in f.findall("category")]
@@ -136,9 +164,11 @@ def main():
         shutil.copytree(os.path.join(app, "src/main/java"), os.path.join(main_dir, "java"))
         if os.path.isdir(os.path.join(app, "src/main/assets")):
             shutil.copytree(os.path.join(app, "src/main/assets"), os.path.join(main_dir, "assets"))
-        fix = rename_resources(os.path.join(app, "src/main/res"), os.path.join(main_dir, "res"), d + "_")
+        fix, names = rename_resources(os.path.join(app, "src/main/res"), os.path.join(main_dir, "res"), d + "_")
+        fix_java(os.path.join(main_dir, "java"), names, d + "_")
         acts = make_manifest(os.path.join(app, "src/main/AndroidManifest.xml"),
                              os.path.join(main_dir, "AndroidManifest.xml"), fix, namespace)
+        apply_patch(d, main_dir)
         info["activity"] = next((a for a in acts if a.endswith(".MainActivity")), acts[0])
         open(os.path.join(out, "build.gradle"), "w").write(f"""plugins {{
     id 'com.android.library'
@@ -150,6 +180,11 @@ android {{
     defaultConfig {{
         // Original: minSdk {info['minSdk']}. Die Sammlung prüft das beim Starten selbst.
         minSdk 19
+        buildConfigField 'int', 'VERSION_CODE', '{info['versionCode']}'
+        buildConfigField 'String', 'VERSION_NAME', '"{info['versionName']}"'
+    }}
+    buildFeatures {{
+        buildConfig true
     }}
     compileOptions {{
         sourceCompatibility JavaVersion.VERSION_1_8

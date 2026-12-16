@@ -20,6 +20,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -89,22 +90,33 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
+        boolean narrow = getResources().getConfiguration().screenWidthDp < 700;
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(px(16), px(10), px(16), px(6));
-        TextView title = text("🎲 Spielesammlung", 28, Color.WHITE, true);
+        TextView title = text("🎲 Spielesammlung", narrow ? 24 : 28, Color.WHITE, true);
         title.setOnClickListener(v -> showAbout());
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
         sortButton = button("", v -> {
             prefs.edit().putBoolean("sortByName", !prefs.getBoolean("sortByName", false)).apply();
             showList();
         });
-        bar.addView(sortButton);
+        buttons.addView(sortButton);
         checkButton = button("🔄 Nach Updates suchen", v -> check(true));
-        bar.addView(checkButton);
+        buttons.addView(checkButton);
         Button about = button("ℹ Über", v -> showAbout());
-        bar.addView(about);
+        buttons.addView(about);
         root.addView(bar);
+        if (narrow) {
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setPadding(px(12), 0, px(12), 0);
+            hs.addView(buttons);
+            root.addView(hs);
+        } else {
+            bar.addView(buttons);
+        }
 
         statusLine = text("", 15, TEXT2, false);
         statusLine.setPadding(px(18), 0, px(18), px(6));
@@ -164,7 +176,8 @@ public class MainActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(px(12), 0, px(12), px(16));
-        int cols = getResources().getConfiguration().screenWidthDp >= 840 ? 3 : 2;
+        int w = getResources().getConfiguration().screenWidthDp;
+        int cols = w >= 840 ? 3 : w >= 560 ? 2 : 1;
 
         Map<String, List<GameInfo>> groups = new LinkedHashMap<>();
         if (prefs.getBoolean("sortByName", false)) {
@@ -242,7 +255,7 @@ public class MainActivity extends Activity {
         t.addView(st);
 
         LinearLayout buttons = new LinearLayout(this);
-        Button play = button("▶ Spielen", v -> launch(g));
+        Button play = button("▶ Starten", v -> launch(g));
         play.setAlpha(runs ? 1f : 0.6f);
         buttons.addView(play, new LinearLayout.LayoutParams(0, -2, 1));
         buttons.addView(button("ⓘ Details", v -> showDetail(g)), new LinearLayout.LayoutParams(0, -2, 1));
@@ -276,7 +289,7 @@ public class MainActivity extends Activity {
         Status s = status(g);
         p.addView(gap());
         LinearLayout b = new LinearLayout(this);
-        Button play = button("▶ Spielen", v -> launch(g));
+        Button play = button("▶ Starten", v -> launch(g));
         b.addView(play);
         b.addView(button("📂 Kategorie ändern", v -> chooseCategory(g)));
         if (s.kind == Status.UPDATE || collectionUpdate()) {
@@ -284,7 +297,9 @@ public class MainActivity extends Activity {
         }
         b.addView(button("🌐 Auf GitHub ansehen", v -> openUrl("https://github.com/" + Updater.REPO + "/tree/" + g.branch + "/" + g.id)));
         b.addView(button("← Zurück", v -> showList()));
-        p.addView(b);
+        HorizontalScrollView bs = new HorizontalScrollView(this);
+        bs.addView(b);
+        p.addView(bs);
 
         Updater.Remote r = result != null && result.ok ? result.games.get(g.id) : null;
         p.addView(gap());
@@ -310,8 +325,8 @@ public class MainActivity extends Activity {
         refreshBar();
         LinearLayout p = page();
         p.addView(text("🎲 Spielesammlung", 30, Color.WHITE, true));
-        p.addView(text("Alle Spiele in einer App. Jedes Spiel funktioniert wie die einzelne App: an einem Tablet, "
-                + "im WLAN mit mehreren Tablets, gemischt und mit Computer-Mitspielern.", 17, TEXT2, false));
+        p.addView(text("Alle Spiele und das Trainingsbuch in einer App. Jedes Spiel funktioniert wie die einzelne App: an einem Tablet, "
+                + "im WLAN mit mehreren Tablets, gemischt und mit Computer-Mitspielern. Läuft ab Android 4.4 bis zu aktuellen Handys und Tablets.", 17, TEXT2, false));
         p.addView(gap());
         p.addView(row("Version der Sammlung", ownVersionName() + "  (Nr. " + ownVersionCode() + ")"));
         p.addView(row("Neueste Sammlung auf GitHub", result != null && result.ok
@@ -520,6 +535,38 @@ public class MainActivity extends Activity {
     }
 
     private void install(File f) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstall = f;
+            new AlertDialog.Builder(this).setTitle("Einmal erlauben")
+                    .setMessage("Android fragt jetzt, ob die Spielesammlung Updates installieren darf. "
+                            + "Bitte „Dieser Quelle vertrauen“ bzw. „Zulassen“ einschalten und dann zurückkommen.")
+                    .setPositiveButton("Weiter", (d, w) -> {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) {
+                            install2(f);
+                        }
+                    })
+                    .setNegativeButton("Abbrechen", null).show();
+            return;
+        }
+        install2(f);
+    }
+
+    private File pendingInstall;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingInstall != null && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+            File f = pendingInstall;
+            pendingInstall = null;
+            install2(f);
+        }
+    }
+
+    private void install2(File f) {
         Intent i;
         if (Build.VERSION.SDK_INT >= 24) {
             i = new Intent(Intent.ACTION_INSTALL_PACKAGE);
@@ -607,9 +654,11 @@ public class MainActivity extends Activity {
         lp.setMargins(0, px(3), 0, px(3));
         r.setLayoutParams(lp);
         TextView l = text(label, 17, TEXT2, false);
-        r.addView(l, new LinearLayout.LayoutParams(px(300), -2));
+        l.setPadding(0, 0, px(10), 0);
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 0.4f));
         TextView v = text(value, 17, Color.WHITE, true);
-        r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+        v.setEllipsize(null);
+        r.addView(v, new LinearLayout.LayoutParams(0, -2, 0.6f));
         return r;
     }
 

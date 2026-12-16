@@ -17,6 +17,13 @@ for g in $(grep -v '^#' spielesammlung/games.txt | cut -d'|' -f1); do
   echo "== $g" >> shots/aktivitaeten.txt; top
 done
 
+# Trainingsbuch mit nachgebauter Konsole: prüft den Hintergrund-Dienst (neue Android-Versionen)
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo "launch:trainingsbuch:live300"; shot 15_trainingsbuch_probelauf 12
+echo "== trainingsbuch probelauf" >> shots/aktivitaeten.txt; top
+adb shell dumpsys activity services de.bb6.trainingsbuch.LinkService | grep -m3 -E 'ServiceRecord|isForeground' >> shots/aktivitaeten.txt
+adb shell am start -n $PKG/.MainActivity --es demo "detail:trainingsbuch"; shot 16_details_trainingsbuch 4
+
 if [ "$1" != "kurz" ]; then
   adb shell am force-stop $PKG
   adb shell am start -n $PKG/.MainActivity; sleep 5

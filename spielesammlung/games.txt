@@ -9,3 +9,4 @@ europafracht | claude/project-thread-hzsbxg | Reisen & Entdecken | 🚚 | Mit de
 wunderwald   | claude/project-thread-tev5ar | Suchen & Knobeln | 🌳 | Unter Märchenbäumen Schätze suchen und merken
 irrgarten    | claude/project-thread-sk1qgc | Suchen & Knobeln | 🌿 | Gänge verschieben und Schätze einsammeln
 grips        | claude/project-thread-h644pc | Wissen & Quiz | 🎓 | Würfeln und Fragen aus vielen Wissensgebieten beantworten
+trainingsbuch | claude/project-thread-u9qexl | Training & Gesundheit | 🚴 | Trainings an der Track+ Konsole aufzeichnen und auswerten

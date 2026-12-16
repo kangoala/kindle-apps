@@ -94,7 +94,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [25, 19]
+        include:
+          - { api: 25, arch: x86, target: default, mode: '' }
+          - { api: 19, arch: x86, target: default, mode: kurz }
+          - { api: 34, arch: x86_64, target: google_apis, mode: kurz }
+          - { api: 35, arch: x86_64, target: google_apis, mode: '' }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -120,16 +124,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Emulator (7-Zoll-Tablet) starten und testen
-        timeout-minutes: 35
+        timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: default
-          arch: x86
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
           profile: Nexus 7 2013
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash spielesammlung/tools/screens.sh ${{ matrix.api == 19 && 'kurz' || '' }}
+          script: bash spielesammlung/tools/screens.sh ${{ matrix.mode }}
       - name: Bilder hochladen
         if: always()
         env:
