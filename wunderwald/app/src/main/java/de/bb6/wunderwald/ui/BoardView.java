@@ -152,14 +152,23 @@ public class BoardView extends View {
         }
 
         // Ziel-Markierungen
+        for (int f : targets) {
+            int t = b.type.get(f);
+            float r = t == Board.TREE ? 44 * u : t == Board.CASTLE ? 30 * u : t == Board.START ? 32 * u : 21 * u;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(t == Board.TREE ? 70 : 150, 255, 200, 40));
+            c.drawCircle(x(f), y(f), r, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(9 * u);
+            p.setColor(Color.argb(140, 0, 0, 0));
+            c.drawCircle(x(f), y(f), r + 2 * u, p);
+            p.setStrokeWidth(6 * u);
+            p.setColor(Ui.GOLD);
+            c.drawCircle(x(f), y(f), r, p);
+        }
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(6 * u);
         p.setColor(Ui.GOLD);
-        for (int f : targets) {
-            int t = b.type.get(f);
-            float r = t == Board.TREE ? 44 * u : t == Board.CASTLE ? 28 * u : t == Board.START ? 30 * u : 18 * u;
-            c.drawCircle(x(f), y(f), r, p);
-        }
         if (treeMode) {
             for (int k = 0; k < b.trees(); k++) {
                 int f = b.treeField[k];
