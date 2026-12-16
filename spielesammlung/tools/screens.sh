@@ -8,6 +8,7 @@ top() { adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|mF
 PKG=de.bb6.spielesammlung
 adb install -r Spielesammlung.apk || { echo "INSTALLATION FEHLGESCHLAGEN" > shots/FEHLER.txt; exit 0; }
 adb shell settings put global window_animation_scale 0
+adb shell settings put global hide_error_dialogs 1   # keine „reagiert nicht“-Fenster des langsamen Emulators
 adb shell am start -n $PKG/.MainActivity; shot 01_start 10
 
 # Jedes Spiel aus der Sammlung heraus starten (über den Test-Schalter, klappt auch mit Android 4.4)

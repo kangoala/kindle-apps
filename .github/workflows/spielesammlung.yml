@@ -97,8 +97,8 @@ jobs:
         include:
           - { api: 25, arch: x86, target: default, mode: '' }
           - { api: 19, arch: x86, target: default, mode: kurz }
-          - { api: 34, arch: x86_64, target: google_apis, mode: kurz }
-          - { api: 35, arch: x86_64, target: google_apis, mode: '' }
+          - { api: 34, arch: x86_64, target: default, mode: kurz }
+          - { api: 35, arch: x86_64, target: default, mode: '' }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
