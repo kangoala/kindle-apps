@@ -112,7 +112,7 @@ jobs:
         run: |
           gh release download spielesammlung-latest --repo "$GITHUB_REPOSITORY" -p Spielesammlung.apk
           bash spielesammlung/tools/fetch_games.sh
-          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          curl -fsSL --retry 5 --retry-delay 10 -o json.jar https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar || curl -fsSL --retry 5 --retry-delay 20 -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           mkdir bot
           B=spielesammlung/gamesrc/budenbummel
           javac -d bot -cp json.jar $B/app/src/main/java/de/bb6/budenbummel/game/*.java \

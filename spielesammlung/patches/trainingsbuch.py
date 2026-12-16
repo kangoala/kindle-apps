@@ -145,6 +145,23 @@ public class LinkService extends Service {
          "    }\n\n"
          "    private void withStorage(Runnable r) {",
          "private String[] btPermissions()"),
+        # Android 4.4 kennt GridLayout.spec(.., Gewicht) noch nicht (sonst Absturz beim Start)
+        ("GridLayout.spec(i / cols, 1f), GridLayout.spec(i % cols, 1f));\n            lp.width = 0;",
+         "gspec(i / cols), gspec(i % cols));\n            lp.width = gwidth(cols);",
+         "gspec(i / cols)"),
+        ("GridLayout.spec(i / nCols, 1f), GridLayout.spec(i % nCols, 1f));\n            gl.width = 0;",
+         "gspec(i / nCols), gspec(i % nCols));\n            gl.width = gwidth(nCols);",
+         "gspec(i / nCols)"),
+        ("    private String[] btPermissions() {",
+         "    private static GridLayout.Spec gspec(int i) {\n"
+         "        return Build.VERSION.SDK_INT >= 21 ? GridLayout.spec(i, 1f) : GridLayout.spec(i);\n"
+         "    }\n\n"
+         "    private int gwidth(int cols) {\n"
+         "        if (Build.VERSION.SDK_INT >= 21) return 0;\n"
+         "        return (getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 48)) / cols - Ui.dp(this, 12);\n"
+         "    }\n\n"
+         "    private String[] btPermissions() {",
+         "private static GridLayout.Spec gspec"),
         # In der Sammlung kommen Updates über die Spielesammlung, nicht über das Trainingsbuch selbst
         ("    private void checkUpdateNow() {\n",
          "    private void checkUpdateNow() {\n"
