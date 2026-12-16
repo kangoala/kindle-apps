@@ -28,10 +28,14 @@ public final class Game {
             "💍", // Ring
             "🐟", // Fisch
             "🦄", // Einhorn
+            "🍀", // Kleeblatt
+            "🐞", // Marienkäfer
+            "🎁", // Geschenk
     };
     public static final String[] SYMBOL_NAME = {
             "Apfel", "Frosch", "Krone", "Schlüssel", "Pilz", "Rose",
             "Mond", "Stern", "Glocke", "Ring", "Fisch", "Einhorn",
+            "Kleeblatt", "Marienkäfer", "Geschenk",
     };
 
     // Spielphasen

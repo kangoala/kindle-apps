@@ -4,7 +4,9 @@ Ein Märchen-Such- und Merkspiel für 2–6 Spieler – an einem Tablet oder mit
 Eigene Umsetzung mit eigenen Namen, eigenem Spielbrett und eigenen Grafiken.
 
 ## Spielidee
-- 12 Bäume, unter jedem liegt verdeckt ein Schatz (Apfel, Frosch, Krone …)
+- Spielbrett ist die Wald-Karte des Users (`tools/karte/`): 15 Bäume, Start im Dorf, Ziel im Schloss
+  (Eingang nur von hinten), Bergpfad, Waldweg, Insel mit zwei Brücken, Abkürzungen vom Dorf
+- Unter jedem Baum liegt verdeckt ein Schatz (Apfel, Frosch, Krone …)
 - Zwei Würfel: Man zieht die Zahl eines Würfels oder die Summe; erreichbare Felder leuchten
 - Genau auf einem Baum gelandet: heimlich nachsehen (die anderen schauen weg)
 - Pasch: statt zu ziehen unter einen beliebigen Baum schauen (abschaltbar)
@@ -17,6 +19,11 @@ Eigene Umsetzung mit eigenen Namen, eigenem Spielbrett und eigenen Grafiken.
 - Gemischt: An jedem Tablet können mehrere Personen sitzen (auch im WLAN-Spiel).
 - Computer-Mitspieler (0–4, Leicht/Mittel/Schlau): merken sich, was sie gesehen haben; „Leicht“ vergisst öfter.
   Im WLAN-Spiel rechnet der Gastgeber für die Computer.
+
+## Karte ändern
+`tools/karte/wege.py` enthält das Wegenetz und erzeugt `game/BoardData.java`;
+`tools/karte/make_map.py` zeichnet neue Wege, Brücken und Bäumchen ins Kartenbild
+(`res/drawable-nodpi/wald_karte.jpg`). Beide nach einer Änderung ausführen.
 
 ## Bauen
 Die APK wird automatisch von GitHub Actions gebaut (`.github/workflows/wunderwald.yml`),

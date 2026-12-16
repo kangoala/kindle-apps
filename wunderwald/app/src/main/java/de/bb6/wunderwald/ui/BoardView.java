@@ -1,19 +1,20 @@
 package de.bb6.wunderwald.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.Collections;
 import java.util.Set;
 
+import de.bb6.wunderwald.R;
 import de.bb6.wunderwald.game.Board;
 import de.bb6.wunderwald.game.Game;
 
@@ -34,7 +35,10 @@ public class BoardView extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private float S, ox, oy;
+    private float mw, mh, ox, oy;
+    private Bitmap map;
+    private final RectF dst = new RectF();
+    private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG);
 
     public BoardView(Context c) {
         super(c);
@@ -53,110 +57,113 @@ public class BoardView extends View {
     }
 
     private float x(int field) {
-        return ox + game.board.pos.get(field)[0] * S;
+        return ox + game.board.pos.get(field)[0] * mw;
     }
 
     private float y(int field) {
-        return oy + game.board.pos.get(field)[1] * S;
+        return oy + game.board.pos.get(field)[1] * mh;
+    }
+
+    /** Größenmaß: Höhe der gezeichneten Karte geteilt durch 1024 (Bildpunkte der Vorlage). */
+    public float unit() {
+        return mh / 1024f;
+    }
+
+    private Bitmap map() {
+        if (map == null) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            map = BitmapFactory.decodeResource(getResources(), R.drawable.wald_karte, o);
+        }
+        return map;
     }
 
     @Override
     protected void onDraw(Canvas c) {
         if (game == null) return;
         Board b = game.board;
-        S = Math.min(getWidth(), getHeight());
-        ox = (getWidth() - S) / 2f;
-        oy = (getHeight() - S) / 2f;
-        float cx = ox + S / 2, cy = oy + S / 2;
-
-        // Waldboden
-        p.setStyle(Paint.Style.FILL);
-        p.setShader(new RadialGradient(cx, cy, S * 0.5f,
-                new int[]{Color.parseColor("#6FAE5A"), Color.parseColor("#3F7A3A"), Color.parseColor("#22472A")},
-                new float[]{0f, 0.7f, 1f}, Shader.TileMode.CLAMP));
-        c.drawCircle(cx, cy, S * 0.5f, p);
-        p.setShader(null);
-        // kleine Büsche am Rand als Schmuck
-        for (int i = 0; i < 36; i++) {
-            double a = Math.toRadians(i * 10 + 5);
-            float r = S * (i % 2 == 0 ? 0.475f : 0.33f);
-            if (i % 2 == 1 && i % 4 != 1) continue;
-            p.setColor(Color.parseColor(i % 3 == 0 ? "#2E6B34" : "#3A7F3F"));
-            c.drawCircle(cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, S * 0.012f, p);
+        float w = getWidth(), h = getHeight();
+        if (w / h > Board.ASPECT) {
+            mh = h;
+            mw = h * Board.ASPECT;
+        } else {
+            mw = w;
+            mh = w / Board.ASPECT;
         }
+        ox = (w - mw) / 2f;
+        oy = (h - mh) / 2f;
+        float u = unit();
 
-        // Wege
-        p.setColor(Color.parseColor("#C9A66B"));
-        p.setStrokeWidth(S * 0.018f);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        for (int i = 0; i < b.size(); i++) {
-            for (int n : b.adj.get(i)) {
-                if (n > i) c.drawLine(x(i), y(i), x(n), y(n), p);
-            }
-        }
+        dst.set(ox, oy, ox + mw, oy + mh);
+        c.drawBitmap(map(), null, dst, bmp);
 
-        float fr = S * 0.017f;
         Set<Integer> targets = game.phase == Game.MOVE ? game.targets() : Collections.<Integer>emptySet();
         boolean treeMode = game.phase == Game.PEEK_ANY || game.phase == Game.GUESS;
+        float fr = 11 * u;
 
         // Felder
         for (int i = 0; i < b.size(); i++) {
             int t = b.type.get(i);
             if (t == Board.NORMAL) {
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.parseColor("#E8D3A0"));
+                p.setColor(Color.argb(215, 250, 238, 205));
                 c.drawCircle(x(i), y(i), fr, p);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(S * 0.003f);
-                p.setColor(Color.parseColor("#8A6A3A"));
+                p.setStrokeWidth(2.5f * u);
+                p.setColor(Color.argb(230, 110, 75, 35));
                 c.drawCircle(x(i), y(i), fr, p);
+            } else if (t == Board.TREE) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(3 * u);
+                p.setColor(Color.argb(200, 255, 255, 255));
+                c.drawCircle(x(i), y(i), 40 * u, p);
             } else if (t == Board.START) {
+                label(c, "Start", x(i), y(i), u, Color.parseColor("#2E7D32"));
+            } else if (t == Board.CASTLE) {
                 p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.parseColor("#F7F0DC"));
-                c.drawCircle(x(i), y(i), fr * 1.9f, p);
+                p.setColor(Ui.GOLD);
+                c.drawCircle(x(i), y(i), 20 * u, p);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(S * 0.004f);
-                p.setColor(Color.parseColor("#8A6A3A"));
-                c.drawCircle(x(i), y(i), fr * 1.9f, p);
-                text.setColor(Color.parseColor("#5A3D1A"));
-                text.setTextSize(S * 0.022f);
+                p.setStrokeWidth(3 * u);
+                p.setColor(Color.parseColor("#7A4A00"));
+                c.drawCircle(x(i), y(i), 20 * u, p);
+                text.setColor(Color.parseColor("#7A4A00"));
+                text.setTextSize(24 * u);
                 text.setFakeBoldText(true);
-                c.drawText("Start", x(i), y(i) + S * 0.06f, text);
+                c.drawText("\u2605", x(i), y(i) + 8 * u, text);
             }
         }
 
-        // Bäume
+        // aufgedeckte Schätze
         for (int k = 0; k < b.trees(); k++) {
-            int f = b.treeField[k];
-            drawTree(c, x(f), y(f), S * 0.034f);
             boolean open = showAll || (game.phase == Game.REVEAL && game.revealTree == k);
-            if (open) {
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.parseColor("#F3E5C0"));
-                c.drawCircle(x(f), y(f) - S * 0.005f, S * 0.026f, p);
-                text.setColor(Color.BLACK);
-                text.setTextSize(S * 0.032f);
-                c.drawText(Game.SYMBOL[game.treeSymbol[k]], x(f), y(f) + S * 0.006f, text);
-            }
+            if (!open || game.treeSymbol[k] < 0) continue;
+            int f = b.treeField[k];
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.parseColor("#F3E5C0"));
+            c.drawCircle(x(f), y(f) - 6 * u, 30 * u, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3 * u);
+            p.setColor(Color.parseColor("#8A6A3A"));
+            c.drawCircle(x(f), y(f) - 6 * u, 30 * u, p);
+            text.setColor(Color.BLACK);
+            text.setTextSize(36 * u);
+            c.drawText(Game.SYMBOL[game.treeSymbol[k]], x(f), y(f) + 7 * u, text);
         }
-
-        // Schloss
-        drawCastle(c, cx, cy, S * 0.062f);
 
         // Ziel-Markierungen
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(S * 0.007f);
+        p.setStrokeWidth(6 * u);
         p.setColor(Ui.GOLD);
         for (int f : targets) {
-            float r = b.type.get(f) == Board.CASTLE ? S * 0.075f
-                    : b.type.get(f) == Board.TREE ? S * 0.045f
-                    : b.type.get(f) == Board.START ? fr * 2.3f : fr * 1.7f;
+            int t = b.type.get(f);
+            float r = t == Board.TREE ? 44 * u : t == Board.CASTLE ? 28 * u : t == Board.START ? 30 * u : 18 * u;
             c.drawCircle(x(f), y(f), r, p);
         }
         if (treeMode) {
             for (int k = 0; k < b.trees(); k++) {
                 int f = b.treeField[k];
-                c.drawCircle(x(f), y(f), S * 0.045f, p);
+                c.drawCircle(x(f), y(f), 44 * u, p);
             }
         }
 
@@ -173,66 +180,27 @@ public class BoardView extends View {
             float px = x(f), py = y(f);
             if (same > 1) {
                 double a = Math.toRadians(-90 + idx * 360.0 / same);
-                float rr = S * (b.type.get(f) == Board.CASTLE ? 0.035f : 0.022f);
-                px += (float) Math.cos(a) * rr;
-                py += (float) Math.sin(a) * rr;
+                px += (float) Math.cos(a) * 20 * u;
+                py += (float) Math.sin(a) * 20 * u;
             }
-            drawPawn(c, px, py, S * 0.017f, Ui.PLAYER[pl], pl == game.current && game.phase != Game.OVER);
+            drawPawn(c, px, py, 17 * u, Ui.PLAYER[pl], pl == game.current && game.phase != Game.OVER);
         }
     }
 
-    private void drawTree(Canvas c, float x, float y, float r) {
+    private void label(Canvas c, String s, float x, float y, float u, int color) {
+        text.setTextSize(22 * u);
+        text.setFakeBoldText(true);
+        float tw = text.measureText(s);
+        RectF r = new RectF(x - tw / 2 - 10 * u, y - 18 * u, x + tw / 2 + 10 * u, y + 14 * u);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.parseColor("#6B4423"));
-        c.drawRect(x - r * 0.18f, y + r * 0.1f, x + r * 0.18f, y + r * 0.95f, p);
-        p.setColor(Color.parseColor("#1F5E2A"));
-        c.drawCircle(x - r * 0.42f, y + r * 0.05f, r * 0.55f, p);
-        c.drawCircle(x + r * 0.42f, y + r * 0.05f, r * 0.55f, p);
-        c.drawCircle(x, y - r * 0.38f, r * 0.62f, p);
-        p.setColor(Color.parseColor("#2F8040"));
-        c.drawCircle(x - r * 0.15f, y - r * 0.45f, r * 0.3f, p);
-        c.drawCircle(x + r * 0.3f, y - r * 0.05f, r * 0.22f, p);
-    }
-
-    private void drawCastle(Canvas c, float x, float y, float r) {
-        p.setStyle(Paint.Style.FILL);
-        // Hof
-        p.setColor(Color.parseColor("#D9CBA3"));
-        c.drawCircle(x, y, r * 1.15f, p);
-        // Mauer
-        int stone = Color.parseColor("#B8B2A7");
-        int dark = Color.parseColor("#6E675C");
-        p.setColor(stone);
-        c.drawRect(x - r * 0.75f, y - r * 0.15f, x + r * 0.75f, y + r * 0.7f, p);
-        // Türme
-        c.drawRect(x - r * 0.95f, y - r * 0.5f, x - r * 0.55f, y + r * 0.7f, p);
-        c.drawRect(x + r * 0.55f, y - r * 0.5f, x + r * 0.95f, y + r * 0.7f, p);
-        c.drawRect(x - r * 0.22f, y - r * 0.8f, x + r * 0.22f, y + r * 0.7f, p);
-        // Dächer
-        p.setColor(Color.parseColor("#3D5BA9"));
-        triangle(c, x - r * 1.02f, y - r * 0.5f, x - r * 0.48f, y - r * 0.5f, x - r * 0.75f, y - r * 1.0f);
-        triangle(c, x + r * 0.48f, y - r * 0.5f, x + r * 1.02f, y - r * 0.5f, x + r * 0.75f, y - r * 1.0f);
-        p.setColor(Color.parseColor("#C8483B"));
-        triangle(c, x - r * 0.3f, y - r * 0.8f, x + r * 0.3f, y - r * 0.8f, x, y - r * 1.4f);
-        // Tor und Fenster
-        p.setColor(dark);
-        RectF gate = new RectF(x - r * 0.2f, y + r * 0.25f, x + r * 0.2f, y + r * 0.85f);
-        c.drawRoundRect(gate, r * 0.2f, r * 0.2f, p);
-        c.drawRect(x - r * 0.82f, y - r * 0.25f, x - r * 0.68f, y - r * 0.05f, p);
-        c.drawRect(x + r * 0.68f, y - r * 0.25f, x + r * 0.82f, y - r * 0.05f, p);
-        c.drawRect(x - r * 0.07f, y - r * 0.55f, x + r * 0.07f, y - r * 0.3f, p);
-        // Fähnchen
-        p.setColor(Ui.GOLD);
-        triangle(c, x, y - r * 1.4f, x, y - r * 1.65f, x + r * 0.3f, y - r * 1.52f);
-    }
-
-    private void triangle(Canvas c, float x1, float y1, float x2, float y2, float x3, float y3) {
-        path.reset();
-        path.moveTo(x1, y1);
-        path.lineTo(x2, y2);
-        path.lineTo(x3, y3);
-        path.close();
-        c.drawPath(path, p);
+        p.setColor(color);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.5f * u);
+        p.setColor(Color.WHITE);
+        c.drawRoundRect(r, 10 * u, 10 * u, p);
+        text.setColor(Color.WHITE);
+        c.drawText(s, x, y + 6 * u, text);
     }
 
     private void drawPawn(Canvas c, float x, float y, float r, int color, boolean active) {
@@ -269,13 +237,13 @@ public class BoardView extends View {
         float tx = e.getX(), ty = e.getY();
         Board b = game.board;
         if (game.phase == Game.PEEK_ANY || game.phase == Game.GUESS) {
-            int best = nearest(tx, ty, treeFields(), S * 0.06f);
+            int best = nearest(tx, ty, treeFields(), 45 * unit());
             if (best >= 0) listener.onTree(b.treeIndex.get(best));
             return true;
         }
         if (game.phase == Game.MOVE) {
             Set<Integer> t = game.targets();
-            int best = nearest(tx, ty, t, S * 0.06f);
+            int best = nearest(tx, ty, t, 45 * unit());
             if (best >= 0) listener.onField(best);
         }
         return true;

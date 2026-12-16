@@ -165,7 +165,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         if (demo || game == null || session != null) return;
         try {
             if (game.phase != Game.OVER) {
-                prefs.edit().putString("save", game.toJson().toString()).apply();
+                prefs.edit().putString("save_karte", game.toJson().toString()).apply();
             } else {
                 clearSave();
             }
@@ -174,11 +174,11 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     }
 
     private void clearSave() {
-        if (!demo) prefs.edit().remove("save").apply();
+        if (!demo) prefs.edit().remove("save_karte").apply();
     }
 
     private Game loadSaved() {
-        String s = prefs.getString("save", null);
+        String s = prefs.getString("save_karte", null);
         if (s == null) return null;
         try {
             return Game.fromJson(new JSONObject(s));
@@ -392,7 +392,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             }
         };
         goalBuild[0].run();
-        TextView goalHint = Ui.text(this, "„alle“: Es wird gespielt, bis alle 12 Karten vergeben sind. Wer dann die meisten hat, gewinnt.", 14, Ui.MUTED, false);
+        TextView goalHint = Ui.text(this, "„alle“: Es wird gespielt, bis alle 15 Karten vergeben sind. Wer dann die meisten hat, gewinnt.", 14, Ui.MUTED, false);
         right.addView(goalHint, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, Ui.dp(this, 10)));
 
         right.addView(Ui.text(this, "Computer-Mitspieler:", 18, Ui.TEXT, true));
@@ -535,11 +535,11 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "Spielregeln", 30, Ui.GOLD, true));
         String[][] parts = {
-                {"Ziel", "Unter den 12 Bäumen im Wunderwald liegen verdeckt 12 Schätze. Eine Karte in der Mitte zeigt, welcher Schatz gerade gesucht wird. Wer im Schloss den richtigen Baum aufdeckt, bekommt die Karte. Wer zuerst die eingestellte Zahl an Karten hat, gewinnt."},
-                {"Würfeln und Ziehen", "Wer dran ist, würfelt mit zwei Würfeln. Dann darf die Figur so viele Felder gehen, wie EIN Würfel zeigt – oder wie BEIDE zusammen zeigen. Die erreichbaren Felder leuchten golden; tippe einfach auf eines. In einem Zug darf man kein Feld zweimal betreten, man darf aber über andere Figuren hinweggehen."},
+                {"Ziel", "Unter den 15 Bäumen im Wunderwald liegen verdeckt 15 Schätze. Alle starten im Dorf. Eine Karte zeigt, welcher Schatz gerade gesucht wird. Wer im Schloss den richtigen Baum aufdeckt, bekommt die Karte. Wer zuerst die eingestellte Zahl an Karten hat, gewinnt."},
+                {"Würfeln und Ziehen", "Wer dran ist, würfelt mit zwei Würfeln. Dann darf die Figur so viele Felder gehen, wie EIN Würfel zeigt – oder wie BEIDE zusammen zeigen. Die erreichbaren Felder leuchten golden; tippe einfach auf eines. In einem Zug darf man kein Feld zweimal betreten, man darf aber über andere Figuren hinweggehen. Über den Bergpfad und die Brücken zur Insel geht es wie auf jedem anderen Weg."},
                 {"Heimlich nachsehen", "Wer genau auf einem Baum landet, darf heimlich nachsehen, was darunter liegt. Die anderen schauen weg! Danach „Wieder verdecken“ drücken und das Tablet weitergeben. Gut merken, wo welcher Schatz liegt!"},
                 {"Pasch", "Zeigen beide Würfel dieselbe Zahl, darf man statt zu ziehen unter einen beliebigen Baum schauen (kann in der Vorauswahl ausgeschaltet werden)."},
-                {"Das Schloss", "Wer genau im Schloss in der Mitte ankommt, tippt auf den Baum, unter dem der gesuchte Schatz liegt. Der Baum wird für alle aufgedeckt. Richtig geraten: Die Karte gehört dir, und eine neue Karte wird gesucht. Falsch: Pech gehabt – aber jetzt wissen alle, was dort liegt. Im nächsten Zug geht es vom Schloss aus weiter."},
+                {"Das Schloss", "Das Ziel ist im Schloss oben (goldener Stern). Hinein kommt man nur von hinten: vom hinteren Tor über zwei kleine Wegpunkte. Das Vordertor ist kein Eingang. Wer genau auf dem Stern ankommt, tippt auf den Baum, unter dem der gesuchte Schatz liegt. Der Baum wird für alle aufgedeckt. Richtig geraten: Die Karte gehört dir, und eine neue Karte wird gesucht. Falsch: Pech gehabt – aber jetzt wissen alle, was dort liegt. Im nächsten Zug geht es vom Schloss aus weiter."},
                 {"Hinauswerfen", "Wer genau auf dem Feld einer anderen Figur landet, schickt sie zurück zum Start. Auf dem Start und im Schloss darf man sich das Feld teilen. (Kann in der Vorauswahl ausgeschaltet werden.)"},
                 {"Spielende", "Das Spiel endet, sobald jemand genug Karten hat oder alle Karten vergeben sind. Bei „alle“ gewinnt, wer die meisten Karten hat. Am Ende werden alle Bäume aufgedeckt."},
         };
@@ -785,7 +785,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         int w = game.wanted();
         wantedSymbol.setText(w >= 0 ? Game.SYMBOL[w] : "🏆");
         wantedName.setText(w >= 0 ? Game.SYMBOL_NAME[w] : "Alle gefunden");
-        deckInfo.setText(game.deck.size() + " von 12 Karten noch zu finden");
+        deckInfo.setText(game.deck.size() + " von " + game.board.trees() + " Karten noch zu finden");
 
         dice.set(game.phase == Game.ROLL ? 0 : game.d1, game.phase == Game.ROLL ? 0 : game.d2);
         if (game.phase == Game.ROLL && game.d1 > 0) dice.set(game.d1, game.d2);
@@ -934,7 +934,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 board.getLocationInWindow(bl);
                 getLocationInWindow(ol);
                 float x = xy[0] + bl[0] - ol[0], y = xy[1] + bl[1] - ol[1];
-                float s = Math.min(board.getWidth(), board.getHeight());
+                float s = board.unit() * 1024 * 0.9f;
                 p.setStyle(android.graphics.Paint.Style.STROKE);
                 p.setStrokeWidth(s * 0.01f);
                 p.setColor(Ui.GOLD);
