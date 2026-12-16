@@ -46,6 +46,10 @@ public final class Game {
     public static final int GUESS = 4;     // im Schloss: Baum zum Aufdecken wählen
     public static final int REVEAL = 5;    // Ergebnis des Aufdeckens zeigen
     public static final int OVER = 6;
+    public static final int JUMP = 7;      // Pasch: Bäumchen wählen, zu dem man springt
+
+    /** Pasch-Regeln: 0 = nichts Besonderes, 1 = beliebigen Baum ansehen, 2 = Suchkarte tauschen oder zum Baum springen. */
+    public static final int PASCH_OFF = 0, PASCH_PEEK = 1, PASCH_SWAP_JUMP = 2;
 
     public final Board board = new Board();
     private final Random rnd;
@@ -54,7 +58,10 @@ public final class Game {
     public final String[] names;
     public final int goal;            // so viele Karten zum Sieg (0 = bis alle Karten weg sind)
     public final boolean knockOut;    // Figuren nach Hause schicken
-    public final boolean doublePeek;  // Pasch: beliebigen Baum ansehen
+    public final boolean doublePeek;  // Pasch: beliebigen Baum ansehen (paschMode == PASCH_PEEK)
+    public final int paschMode;
+    /** Würfel einzeln: erst mit einer Zahl ziehen, dann mit der anderen (statt Summe). */
+    public final boolean split;
     /** Computer-Mitspieler? */
     public final boolean[] computer;
     /** Stärke der Computer: 0 = leicht, 1 = mittel, 2 = schlau. */
@@ -73,20 +80,28 @@ public final class Game {
     public int peekTree = -1;
     public int revealTree = -1;
     public boolean revealHit;
+    /** Würfel einzeln: schon benutzt? Welcher ist gewählt (1 oder 2)? */
+    public boolean used1, used2;
+    public int sel = 1;
+    /** Der Zug wurde für eine Pasch-Aktion verwendet. */
+    public boolean paschUsed;
     public String message = "";
     public int turns;
 
     public Game(String[] names, int goal, boolean knockOut, boolean doublePeek, long seed) {
-        this(names, new boolean[names.length], 1, goal, knockOut, doublePeek, seed);
+        this(names, new boolean[names.length], 1, goal, knockOut, doublePeek ? PASCH_PEEK : PASCH_OFF, false, seed);
     }
 
-    public Game(String[] names, boolean[] computer, int level, int goal, boolean knockOut, boolean doublePeek, long seed) {
+    public Game(String[] names, boolean[] computer, int level, int goal, boolean knockOut, int paschMode,
+                boolean split, long seed) {
         this.names = names;
         this.computer = computer;
         this.level = level;
         this.goal = goal;
         this.knockOut = knockOut;
-        this.doublePeek = doublePeek;
+        this.paschMode = paschMode;
+        this.doublePeek = paschMode == PASCH_PEEK;
+        this.split = split;
         rnd = new Random(seed);
         pos = new int[names.length];
         for (int i = 0; i < names.length; i++) {
@@ -136,14 +151,66 @@ public final class Game {
         d1 = 1 + rnd.nextInt(6);
         d2 = 1 + rnd.nextInt(6);
         phase = MOVE;
+        used1 = used2 = false;
+        paschUsed = false;
+        sel = d1 >= d2 ? 1 : 2;
         String who = names[current];
-        if (targets().isEmpty() && !(doublePeek && isDouble())) {
+        if (split && targets().isEmpty()) sel = sel == 1 ? 2 : 1;
+        if (targets().isEmpty() && !canPasch()) {
             message = who + " würfelt " + d1 + " und " + d2 + ", kann aber nicht ziehen.";
             nextPlayer();
             return;
         }
-        message = who + " würfelt " + d1 + " und " + d2 + ". Wähle ein leuchtendes Feld"
-                + (doublePeek && isDouble() ? " – oder nutze den Pasch." : ".");
+        String how = split ? " Wähle, mit welcher Zahl du zuerst ziehst, und tippe ein leuchtendes Feld"
+                : " Wähle ein leuchtendes Feld";
+        message = who + " würfelt " + d1 + " und " + d2 + "." + how
+                + (canPasch() ? " – oder nutze den Pasch." : ".");
+    }
+
+    /** Wert eines Würfels (1 oder 2). */
+    public int die(int i) {
+        return i == 1 ? d1 : d2;
+    }
+
+    public boolean dieUsed(int i) {
+        return i == 1 ? used1 : used2;
+    }
+
+    /** Pasch-Aktion möglich? (Nur vor dem ersten Ziehen.) */
+    public boolean canPasch() {
+        return phase == MOVE && paschMode != PASCH_OFF && isDouble() && !used1 && !used2;
+    }
+
+    /** Würfel einzeln: mit welcher Zahl soll gezogen werden? */
+    public boolean selectDie(int i) {
+        if (phase != MOVE || !split || (i != 1 && i != 2) || dieUsed(i)) return false;
+        sel = i;
+        return true;
+    }
+
+    /** Würfel einzeln: die zweite Zahl verfallen lassen. */
+    public boolean skipRest() {
+        if (phase != MOVE || !split || !(used1 || used2)) return false;
+        message = names[current] + " verzichtet auf den zweiten Würfel.";
+        nextPlayer();
+        return true;
+    }
+
+    /** Nach einem Zug (und ggf. Nachsehen/Raten): weiter mit dem zweiten Würfel oder nächster Spieler. */
+    private void afterMove(String m) {
+        if (split && !paschUsed && !(used1 && used2)) {
+            sel = used1 ? 2 : 1;
+            phase = MOVE;
+            if (targets().isEmpty()) {
+                message = m + names[current] + " kann mit der " + die(sel) + " nicht weiterziehen.";
+                nextPlayer();
+                return;
+            }
+            message = m + names[current] + ": Jetzt mit der " + die(sel) + " weiterziehen (in jede Richtung).";
+            return;
+        }
+        message = m;
+        nextPlayer();
     }
 
     /** Ziele mit Würfel 1, Würfel 2 oder der Summe. */
@@ -151,15 +218,29 @@ public final class Game {
         Set<Integer> t = new HashSet<>();
         if (phase != MOVE) return t;
         int from = pos[current];
-        t.addAll(board.reachable(from, d1));
-        t.addAll(board.reachable(from, d2));
-        t.addAll(board.reachable(from, d1 + d2));
+        if (split) {
+            if (!dieUsed(sel)) t.addAll(board.reachable(from, die(sel)));
+        } else {
+            t.addAll(board.reachable(from, d1));
+            t.addAll(board.reachable(from, d2));
+            t.addAll(board.reachable(from, d1 + d2));
+        }
         t.remove(from);
         return t;
     }
 
     public boolean moveTo(int field) {
         if (phase != MOVE || !targets().contains(field)) return false;
+        if (split) {
+            if (sel == 1) used1 = true;
+            else used2 = true;
+        }
+        landOn(field);
+        return true;
+    }
+
+    /** Figur auf ein Feld setzen und auslösen, was dort passiert. */
+    private void landOn(int field) {
         String who = names[current];
         pos[current] = field;
         StringBuilder m = new StringBuilder();
@@ -181,21 +262,38 @@ public final class Game {
             message = m + who + " ist im Schloss! Tippe auf den Baum, unter dem "
                     + SYMBOL_NAME[wanted()] + " " + SYMBOL[wanted()] + " liegt.";
         } else {
-            message = m.toString();
-            nextPlayer();
+            afterMove(m.toString());
         }
-        return true;
     }
 
     public boolean usePasch() {
-        if (phase != MOVE || !doublePeek || !isDouble()) return false;
+        if (!canPasch() || paschMode != PASCH_PEEK) return false;
         phase = PEEK_ANY;
         message = names[current] + " nutzt den Pasch: Tippe auf einen beliebigen Baum.";
         return true;
     }
 
+    /** Pasch: die gesuchte Karte unter den Stapel legen, eine neue wird gesucht. */
+    public boolean swapCard() {
+        if (!canPasch() || paschMode != PASCH_SWAP_JUMP || deck.size() < 2) return false;
+        deck.add(deck.remove(0));
+        paschUsed = true;
+        message = names[current] + " tauscht die Suchkarte. Neu gesucht: " + SYMBOL_NAME[wanted()] + " "
+                + SYMBOL[wanted()] + ".";
+        nextPlayer();
+        return true;
+    }
+
+    /** Pasch: zu einem beliebigen Bäumchen springen (dann dort nachsehen). */
+    public boolean useJump() {
+        if (!canPasch() || paschMode != PASCH_SWAP_JUMP) return false;
+        phase = JUMP;
+        message = names[current] + " nutzt den Pasch: Tippe auf das Bäumchen, zu dem du springen willst.";
+        return true;
+    }
+
     public void cancelPasch() {
-        if (phase == PEEK_ANY) {
+        if (phase == PEEK_ANY || phase == JUMP) {
             phase = MOVE;
             message = names[current] + ": Wähle ein leuchtendes Feld – oder nutze den Pasch.";
         }
@@ -204,7 +302,13 @@ public final class Game {
     /** Tippt auf einen Baum (für Pasch oder Raten im Schloss). */
     public boolean chooseTree(int tree) {
         if (tree < 0 || tree >= board.trees()) return false;
+        if (phase == JUMP) {
+            paschUsed = true;
+            landOn(board.treeField[tree]);
+            return true;
+        }
         if (phase == PEEK_ANY) {
+            paschUsed = true;
             peekTree = tree;
             phase = PEEK;
             message = names[current] + " schaut heimlich unter einen Baum.";
@@ -235,8 +339,7 @@ public final class Game {
         if (phase == PEEK) {
             remember(current, peekTree);
             peekTree = -1;
-            message = "";
-            nextPlayer();
+            afterMove("");
         } else if (phase == REVEAL) {
             revealTree = -1;
             if (gameOver()) {
@@ -245,8 +348,7 @@ public final class Game {
             } else {
                 String extra = revealHit && wanted() >= 0
                         ? "Neue Suchkarte: " + SYMBOL_NAME[wanted()] + " " + SYMBOL[wanted()] + ". " : "";
-                message = extra;
-                nextPlayer();
+                afterMove(extra);
             }
         }
     }
@@ -296,9 +398,22 @@ public final class Game {
                 roll();
                 return true;
             case MOVE: {
-                Set<Integer> t = targets();
+                // mögliche Ziele, je Ziel der Würfel, mit dem es erreicht wird (0 = egal)
+                java.util.Map<Integer, Integer> cand = new java.util.HashMap<>();
+                if (split) {
+                    int keep = sel;
+                    for (int di = 1; di <= 2; di++) {
+                        if (dieUsed(di)) continue;
+                        sel = di;
+                        for (int f : targets()) if (!cand.containsKey(f)) cand.put(f, di);
+                    }
+                    sel = keep;
+                } else {
+                    for (int f : targets()) cand.put(f, 0);
+                }
+                Set<Integer> t = cand.keySet();
                 // 1. Gesuchten Schatz kennt er und kommt ins Schloss: hin!
-                if (wantedTree >= 0 && t.contains(board.castle)) return moveTo(board.castle);
+                if (wantedTree >= 0 && t.contains(board.castle)) return go(board.castle, cand);
                 // 2. Unbekannten Baum erreichen: nachsehen
                 List<Integer> unknownTrees = new ArrayList<>();
                 for (int f : t) {
@@ -306,13 +421,14 @@ public final class Game {
                     if (ti >= 0 && k[ti] < 0) unknownTrees.add(f);
                 }
                 if (wantedTree < 0 && !unknownTrees.isEmpty()) {
-                    return moveTo(unknownTrees.get(rnd.nextInt(unknownTrees.size())));
+                    return go(unknownTrees.get(rnd.nextInt(unknownTrees.size())), cand);
                 }
-                // 3. Pasch: beliebigen unbekannten Baum ansehen
-                if (wantedTree < 0 && doublePeek && isDouble() && firstUnknown(k) >= 0) {
-                    usePasch();
-                    return true;
+                // 3. Pasch nutzen
+                if (canPasch() && wantedTree < 0 && firstUnknown(k) >= 0) {
+                    if (paschMode == PASCH_PEEK) return usePasch();
+                    if (paschMode == PASCH_SWAP_JUMP) return useJump();
                 }
+                if (t.isEmpty()) return split ? skipRest() : false;
                 // 4. Sonst Richtung Schloss (Ort bekannt) bzw. Richtung unbekannter Bäume
                 int[] dist;
                 if (wantedTree >= 0 || firstUnknown(k) < 0) {
@@ -339,7 +455,11 @@ public final class Game {
                     }
                 }
                 if (best < 0) return false;
-                return moveTo(best);
+                return go(best, cand);
+            }
+            case JUMP: {
+                int u = randomUnknown(k);
+                return chooseTree(u >= 0 ? u : rnd.nextInt(board.trees()));
             }
             case PEEK_ANY: {
                 int u = randomUnknown(k);
@@ -356,6 +476,12 @@ public final class Game {
             }
         }
         return false;
+    }
+
+    private boolean go(int field, java.util.Map<Integer, Integer> cand) {
+        Integer di = cand.get(field);
+        if (split && di != null && di > 0) sel = di;
+        return moveTo(field);
     }
 
     private int firstUnknown(int[] k) {
@@ -377,6 +503,12 @@ public final class Game {
         o.put("goal", goal);
         o.put("knockOut", knockOut);
         o.put("doublePeek", doublePeek);
+        o.put("paschMode", paschMode);
+        o.put("split", split);
+        o.put("used1", used1);
+        o.put("used2", used2);
+        o.put("sel", sel);
+        o.put("paschUsed", paschUsed);
         o.put("pos", ints(pos));
         JSONArray w = new JSONArray();
         for (List<Integer> l : won) w.put(new JSONArray(l));
@@ -432,7 +564,12 @@ public final class Game {
         JSONArray ca = o.optJSONArray("computer");
         for (int i = 0; ca != null && i < cp.length; i++) cp[i] = ca.getBoolean(i);
         Game g = new Game(names, cp, o.optInt("level", 1), o.getInt("goal"), o.getBoolean("knockOut"),
-                o.getBoolean("doublePeek"), System.nanoTime());
+                o.optInt("paschMode", o.optBoolean("doublePeek") ? PASCH_PEEK : PASCH_OFF),
+                o.optBoolean("split"), System.nanoTime());
+        g.used1 = o.optBoolean("used1");
+        g.used2 = o.optBoolean("used2");
+        g.sel = o.optInt("sel", 1);
+        g.paschUsed = o.optBoolean("paschUsed");
         JSONArray kn = o.optJSONArray("known");
         for (int p = 0; kn != null && p < names.length; p++) read(kn.getJSONArray(p), g.known[p]);
         read(o.getJSONArray("pos"), g.pos);

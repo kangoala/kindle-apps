@@ -62,7 +62,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private Button reconnectBtn;
     private boolean setupNetwork;
     private int joinPlayers = 1;
-    private int setupCpu = 0, setupLevel = 1;
+    private int setupCpu = 0, setupLevel = 1, setupPasch = Game.PASCH_PEEK;
     private final Runnable computerTurn = new Runnable() {
         @Override
         public void run() {
@@ -79,7 +79,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
     private BoardView board;
     private DiceView dice;
     private TextView turnLabel, wantedSymbol, wantedName, deckInfo, messageView;
-    private Button rollBtn, paschBtn, cancelBtn, okBtn, endBtn;
+    private Button rollBtn, paschBtn, swapBtn, jumpBtn, die1Btn, die2Btn, skipBtn, cancelBtn, okBtn, endBtn;
     private LinearLayout playersBox;
     private FrameLayout overlay;
     private boolean peekOpen;
@@ -130,11 +130,25 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             List<String> names = new ArrayList<>();
             names.add("Anna");
             if ("lobby2".equals(mode)) names.add("Ben");
-            hostGame(names, "lobby2".equals(mode) ? 1 : 0, 1, 3, true, true, 7);
+            hostGame(names, "lobby2".equals(mode) ? 1 : 0, 1, 3, true, Game.PASCH_PEEK, false, 7);
             return;
         }
         if ("cpu".equals(mode)) {
-            game = new Game(new String[]{"Anna", "Kobold", "Fee"}, new boolean[]{false, true, true}, 2, 3, true, true, 7);
+            game = new Game(new String[]{"Anna", "Kobold", "Fee"}, new boolean[]{false, true, true}, 2, 3, true,
+                    Game.PASCH_SWAP_JUMP, true, 7);
+            showGame();
+            return;
+        }
+        if ("split".equals(mode) || "pasch".equals(mode)) {
+            game = new Game(new String[]{"Anna", "Ben"}, new boolean[2], 1, 3, true, Game.PASCH_SWAP_JUMP, true, 7);
+            if ("pasch".equals(mode)) {
+                game.roll();
+                game.current = 0;
+                game.d1 = game.d2 = 3;
+                game.used1 = game.used2 = false;
+                game.phase = Game.MOVE;
+                game.message = "Anna würfelt 3 und 3 – ein Pasch!";
+            }
             showGame();
             return;
         }
@@ -441,9 +455,43 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         final CheckBox knock = check("Hinauswerfen: Wer auf einer fremden Figur landet, schickt sie zurück zum Start",
                 prefs.getBoolean("knock", true));
         right.addView(knock);
-        final CheckBox pasch = check("Pasch: Bei zwei gleichen Zahlen darf man statt zu ziehen unter einen beliebigen Baum schauen",
-                prefs.getBoolean("pasch", true));
-        right.addView(pasch, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+        final CheckBox split = check("Würfel einzeln: Erst mit einer Zahl ziehen (Reihenfolge frei wählbar), dann mit der anderen in jede beliebige Richtung",
+                prefs.getBoolean("split", false));
+        right.addView(split, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
+
+        right.addView(Ui.text(this, "Bei einem Pasch (zwei gleiche Zahlen):", 18, Ui.TEXT, true),
+                Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 10), 0, 0));
+        final LinearLayout paschRow = Ui.hbox(this);
+        right.addView(paschRow);
+        final TextView paschHint = Ui.text(this, "", 14, Ui.MUTED, false);
+        right.addView(paschHint, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        setupPasch = prefs.getInt("paschMode", prefs.getBoolean("pasch", true) ? Game.PASCH_PEEK : Game.PASCH_OFF);
+        final Runnable[] paschBuild = new Runnable[1];
+        paschBuild[0] = new Runnable() {
+            @Override
+            public void run() {
+                paschRow.removeAllViews();
+                String[] pl = {"Nichts Besonderes", "Baum ansehen", "Tauschen oder Springen"};
+                for (int i = 0; i < 3; i++) {
+                    final int ii = i;
+                    Button b = Ui.smallButton(MainActivity.this, pl[i], i == setupPasch ? Ui.GOLD : Ui.PANEL_LIGHT);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            setupPasch = ii;
+                            paschBuild[0].run();
+                        }
+                    });
+                    paschRow.addView(b, Ui.margins(Ui.lp(-2, -2), 0, Ui.dp(MainActivity.this, 6), Ui.dp(MainActivity.this, 8), 0));
+                }
+                paschHint.setText(setupPasch == Game.PASCH_PEEK
+                        ? "Statt zu ziehen darf man unter einen beliebigen Baum schauen."
+                        : setupPasch == Game.PASCH_SWAP_JUMP
+                        ? "Statt zu ziehen wählt man: die gesuchte Karte tauschen lassen ODER mit der Figur zu einem beliebigen Bäumchen springen und dort nachsehen."
+                        : "Ein Pasch zählt wie ein normaler Wurf.");
+            }
+        };
+        paschBuild[0].run();
 
         rebuild[0].run();
         box.addView(Ui.spacer(this, 14));
@@ -477,8 +525,10 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                         mine.add(n);
                         ed.putString("name" + i, n);
                     }
-                    ed.putBoolean("knock", knock.isChecked()).putBoolean("pasch", pasch.isChecked()).apply();
-                    hostGame(mine, setupCpu, setupLevel, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                    ed.putBoolean("knock", knock.isChecked()).putInt("paschMode", setupPasch)
+                            .putBoolean("split", split.isChecked()).apply();
+                    hostGame(mine, setupCpu, setupLevel, setupGoal, knock.isChecked(), setupPasch, split.isChecked(),
+                            System.nanoTime());
                     return;
                 }
                 String[] names = new String[setupPlayers + setupCpu];
@@ -496,8 +546,10 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                     names[setupPlayers + i] = n;
                     cpu[setupPlayers + i] = true;
                 }
-                ed.putBoolean("knock", knock.isChecked()).putBoolean("pasch", pasch.isChecked()).apply();
-                game = new Game(names, cpu, setupLevel, setupGoal, knock.isChecked(), pasch.isChecked(), System.nanoTime());
+                ed.putBoolean("knock", knock.isChecked()).putInt("paschMode", setupPasch)
+                        .putBoolean("split", split.isChecked()).apply();
+                game = new Game(names, cpu, setupLevel, setupGoal, knock.isChecked(), setupPasch, split.isChecked(),
+                        System.nanoTime());
                 overDismissed = false;
                 showGame();
             }
@@ -538,7 +590,8 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
                 {"Ziel", "Unter den 15 Bäumen im Wunderwald liegen verdeckt 15 Schätze. Alle starten im Dorf. Eine Karte zeigt, welcher Schatz gerade gesucht wird. Wer im Schloss den richtigen Baum aufdeckt, bekommt die Karte. Wer zuerst die eingestellte Zahl an Karten hat, gewinnt."},
                 {"Würfeln und Ziehen", "Wer dran ist, würfelt mit zwei Würfeln. Dann darf die Figur so viele Felder gehen, wie EIN Würfel zeigt – oder wie BEIDE zusammen zeigen. Die erreichbaren Felder leuchten golden; tippe einfach auf eines. In einem Zug darf man kein Feld zweimal betreten, man darf aber über andere Figuren hinweggehen. Über den Bergpfad und die Brücken zur Insel geht es wie auf jedem anderen Weg."},
                 {"Heimlich nachsehen", "Wer genau auf einem Baum landet, darf heimlich nachsehen, was darunter liegt. Die anderen schauen weg! Danach „Wieder verdecken“ drücken und das Tablet weitergeben. Gut merken, wo welcher Schatz liegt!"},
-                {"Pasch", "Zeigen beide Würfel dieselbe Zahl, darf man statt zu ziehen unter einen beliebigen Baum schauen (kann in der Vorauswahl ausgeschaltet werden)."},
+                {"Würfel einzeln (Spieloption)", "Ist „Würfel einzeln“ eingeschaltet, zählt die Summe nicht. Man wählt, mit welcher Zahl man zuerst zieht, und tippt ein leuchtendes Feld. Landet man auf einem Baum, darf man nachsehen. Danach zieht man mit der zweiten Zahl weiter, in jede beliebige Richtung, und darf dabei wieder einen Baum aufdecken. Wer nicht weiterziehen möchte, drückt „Zweiten Würfel verfallen lassen“."},
+                {"Pasch (Spieloption)", "Zeigen beide Würfel dieselbe Zahl, gilt die Einstellung aus der Vorauswahl: „Baum ansehen“ heißt, man darf statt zu ziehen unter einen beliebigen Baum schauen. „Tauschen oder Springen“ heißt, man wählt statt zu ziehen: die gesuchte Karte wird gegen die nächste getauscht (sie kommt unter den Stapel), oder man springt mit der Figur zu einem beliebigen Bäumchen und schaut dort nach. Man kann aber auch ganz normal ziehen."},
                 {"Das Schloss", "Das Ziel ist im Schloss oben (goldener Stern). Hinein kommt man nur von hinten: vom hinteren Tor über zwei kleine Wegpunkte. Das Vordertor ist kein Eingang. Wer genau auf dem Stern ankommt, tippt auf den Baum, unter dem der gesuchte Schatz liegt. Der Baum wird für alle aufgedeckt. Richtig geraten: Die Karte gehört dir, und eine neue Karte wird gesucht. Falsch: Pech gehabt – aber jetzt wissen alle, was dort liegt. Im nächsten Zug geht es vom Schloss aus weiter."},
                 {"Hinauswerfen", "Wer genau auf dem Feld einer anderen Figur landet, schickt sie zurück zum Start. Auf dem Start und im Schloss darf man sich das Feld teilen. (Kann in der Vorauswahl ausgeschaltet werden.)"},
                 {"Spielende", "Das Spiel endet, sobald jemand genug Karten hat oder alle Karten vergeben sind. Bei „alle“ gewinnt, wer die meisten Karten hat. Am Ende werden alle Bäume aufgedeckt."},
@@ -611,6 +664,48 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             }
         });
         side.addView(rollBtn, Ui.lp(-1, -2));
+        LinearLayout dieRow = Ui.hbox(this);
+        die1Btn = Ui.button(this, "", Ui.PANEL_LIGHT);
+        die1Btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act("die", 1);
+            }
+        });
+        die2Btn = Ui.button(this, "", Ui.PANEL_LIGHT);
+        die2Btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act("die", 2);
+            }
+        });
+        dieRow.addView(die1Btn, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, Ui.dp(this, 3), 0));
+        dieRow.addView(die2Btn, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), Ui.dp(this, 3), 0, 0, 0));
+        side.addView(dieRow, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        skipBtn = Ui.button(this, "Zweiten Würfel verfallen lassen", Ui.PANEL_LIGHT);
+        skipBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act("skip", -1);
+            }
+        });
+        side.addView(skipBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        swapBtn = Ui.button(this, "Pasch: Suchkarte tauschen", Color.parseColor("#7B5CC8"));
+        swapBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act("swap", -1);
+            }
+        });
+        side.addView(swapBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
+        jumpBtn = Ui.button(this, "Pasch: zu einem Bäumchen springen", Color.parseColor("#7B5CC8"));
+        jumpBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act("jump", -1);
+            }
+        });
+        side.addView(jumpBtn, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
         paschBtn = Ui.button(this, "Pasch: beliebigen Baum ansehen", Color.parseColor("#7B5CC8"));
         paschBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -717,7 +812,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             if (t.contains(b.castle)) pick = b.castle;
             if (pick < 0 && !t.isEmpty()) pick = t.iterator().next();
             if (pick >= 0) onField(pick);
-        } else if (game.phase == Game.PEEK_ANY) {
+        } else if (game.phase == Game.PEEK_ANY || game.phase == Game.JUMP) {
             onTree(0);
         } else if (game.phase == Game.GUESS) {
             int pick = 0;
@@ -760,6 +855,18 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
             case "cancel":
                 game.cancelPasch();
                 break;
+            case "swap":
+                game.swapCard();
+                break;
+            case "jump":
+                game.useJump();
+                break;
+            case "die":
+                game.selectDie(v);
+                break;
+            case "skip":
+                game.skipRest();
+                break;
             case "tree":
                 game.chooseTree(v);
                 break;
@@ -789,10 +896,26 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
 
         dice.set(game.phase == Game.ROLL ? 0 : game.d1, game.phase == Game.ROLL ? 0 : game.d2);
         if (game.phase == Game.ROLL && game.d1 > 0) dice.set(game.d1, game.d2);
+        if (game.split && game.phase != Game.ROLL) dice.setUsed(game.used1, game.used2);
 
         rollBtn.setVisibility(mine && game.phase == Game.ROLL ? View.VISIBLE : View.GONE);
-        paschBtn.setVisibility(mine && game.phase == Game.MOVE && game.doublePeek && game.isDouble() ? View.VISIBLE : View.GONE);
-        cancelBtn.setVisibility(mine && game.phase == Game.PEEK_ANY ? View.VISIBLE : View.GONE);
+        boolean canP = mine && game.canPasch();
+        paschBtn.setVisibility(canP && game.paschMode == Game.PASCH_PEEK ? View.VISIBLE : View.GONE);
+        swapBtn.setVisibility(canP && game.paschMode == Game.PASCH_SWAP_JUMP && game.deck.size() > 1 ? View.VISIBLE : View.GONE);
+        jumpBtn.setVisibility(canP && game.paschMode == Game.PASCH_SWAP_JUMP ? View.VISIBLE : View.GONE);
+        boolean splitMove = mine && game.split && game.phase == Game.MOVE;
+        boolean bothFree = splitMove && !game.used1 && !game.used2;
+        ((View) die1Btn.getParent()).setVisibility(bothFree ? View.VISIBLE : View.GONE);
+        if (bothFree) {
+            die1Btn.setText("Erst mit " + game.d1);
+            die2Btn.setText("Erst mit " + game.d2);
+            die1Btn.setBackground(Ui.round(game.sel == 1 ? Ui.GOLD : Ui.PANEL_LIGHT, Ui.dp(this, 10)));
+            die2Btn.setBackground(Ui.round(game.sel == 2 ? Ui.GOLD : Ui.PANEL_LIGHT, Ui.dp(this, 10)));
+            die1Btn.setTextColor(game.sel == 1 ? Color.BLACK : Ui.TEXT);
+            die2Btn.setTextColor(game.sel == 2 ? Color.BLACK : Ui.TEXT);
+        }
+        skipBtn.setVisibility(splitMove && (game.used1 || game.used2) ? View.VISIBLE : View.GONE);
+        cancelBtn.setVisibility(mine && (game.phase == Game.PEEK_ANY || game.phase == Game.JUMP) ? View.VISIBLE : View.GONE);
         okBtn.setVisibility(mine && game.phase == Game.REVEAL ? View.VISIBLE : View.GONE);
         endBtn.setText(session != null ? (session.isHost && game.phase == Game.OVER ? "Neue Runde" : "Spiel verlassen") : game.phase == Game.OVER ? "Neues Spiel" : "Menü");
         String msg = game.message;
@@ -1040,9 +1163,10 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         game = null;
     }
 
-    private void hostGame(List<String> names, int cpu, int level, int goal, boolean knock, boolean pasch, long seed) {
+    private void hostGame(List<String> names, int cpu, int level, int goal, boolean knock, int pasch, boolean split,
+                          long seed) {
         try {
-            session = Session.host(names, cpu, level, goal, knock, pasch, seed, device, poster, Connection.PORT);
+            session = Session.host(names, cpu, level, goal, knock, pasch, split, seed, device, poster, Connection.PORT);
         } catch (IOException e) {
             Toast.makeText(this, "WLAN-Spiel konnte nicht geöffnet werden: " + e.getMessage(), Toast.LENGTH_LONG).show();
             return;

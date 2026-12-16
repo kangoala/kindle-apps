@@ -44,6 +44,26 @@ for i in 1 2 3; do
   shot 27_computer_$i 6
 done
 
+# Würfel einzeln
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo split; shot 40_einzeln 5
+tap "Würfeln"; shot 41_einzeln_gewuerfelt 1
+tap "Erst mit"; shot 42_anderer_wuerfel 1
+tap "Test-Zug"; shot 43_erster_zug 1
+tap "=Ansehen" && shot 44_geheim 1 && tap "Wieder verdecken"
+shot 45_zweiter_wuerfel 1
+tap "Test-Zug"; shot 46_zweiter_zug 1
+tap "=Ansehen" && tap "Wieder verdecken"; shot 47_fertig 1
+
+# Pasch: tauschen oder springen
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo pasch; shot 50_pasch 5
+tap "Pasch: Suchkarte tauschen"; shot 51_getauscht 1
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo pasch; sleep 5
+tap "Pasch: zu einem"; shot 52_springen_waehlen 1
+tap "Test-Zug"; shot 53_gesprungen 1
+
 # WLAN-Spiel gemischt: Gastgeber im Emulator, Test-Mitspieler „Robo“ vom PC aus
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo lobby2; sleep 4

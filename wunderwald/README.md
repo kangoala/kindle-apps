@@ -9,7 +9,8 @@ Eigene Umsetzung mit eigenen Namen, eigenem Spielbrett und eigenen Grafiken.
 - Unter jedem Baum liegt verdeckt ein Schatz (Apfel, Frosch, Krone …)
 - Zwei Würfel: Man zieht die Zahl eines Würfels oder die Summe; erreichbare Felder leuchten
 - Genau auf einem Baum gelandet: heimlich nachsehen (die anderen schauen weg)
-- Pasch: statt zu ziehen unter einen beliebigen Baum schauen (abschaltbar)
+- Pasch (Vorauswahl): nichts Besonderes / beliebigen Baum ansehen / Suchkarte tauschen oder zu einem Bäumchen springen
+- Würfel einzeln (Vorauswahl): erst mit einer Zahl ziehen (frei wählbar), dann mit der anderen in jede Richtung, jedes Mal ggf. Baum ansehen
 - Genau im Schloss angekommen: den Baum mit dem gesuchten Schatz antippen – richtig = Karte gewonnen
 - Fremde Figur getroffen: zurück zum Start (abschaltbar)
 - Sieg: zuerst 2/3/4/5 Karten – oder „alle“ (meiste Karten)

@@ -18,12 +18,14 @@ OUT = os.path.join(HERE, "..", "..", "app", "src", "main", "res", "drawable-nodp
 NEW_PATHS = [
     [(305, 145), (360, 118), (440, 100), (520, 92), (603, 100)],          # Bergpfad
     [(280, 488), (328, 478), (370, 445), (410, 412), (470, 400), (505, 405)],  # durchs Waldstück
-    [(1125, 335), (1170, 290), (1252, 288)],                               # über die Insel
+    [(1125, 338), (1170, 290), (1252, 288)],                               # über die Insel
     [(1350, 262), (1390, 255)],                                            # Ufer zum Bäumchen
 ]
-BRIDGES = [[(1080, 465), (1125, 335)], [(1252, 288), (1350, 262)]]
+BRIDGES = [[(1102, 400), (1125, 338)], [(1252, 288), (1350, 262)]]
 NEW_TREES = [(440, 100), (1265, 176), (1470, 400), (1185, 500), (545, 590), (1170, 290)]
 SPRITE_CENTER = (1390, 250)  # vorhandenes Bäumchen mit Lichtung als Vorlage
+# Vorhandene Bäume, die nach dem Einzeichnen wieder vor den Weg gelegt werden (Mitte, Halbachsen)
+FOREGROUND = [((330, 486), 34, 37), ((1390, 260), 33, 38), ((497, 364), 33, 38)]
 
 
 def sand_path(img, pts, width):
@@ -102,6 +104,13 @@ def main():
         sand_path(img, p, 26)
     for a, b in BRIDGES:
         bridge(img, a, b)
+    for (cx, cy), rx, ry in FOREGROUND:
+        box = (cx - rx - 4, cy - ry - 4, cx + rx + 4, cy + ry + 4)
+        piece = src.crop(box).convert("RGBA")
+        mask = Image.new("L", piece.size, 0)
+        ImageDraw.Draw(mask).ellipse([4, 4, piece.size[0] - 4, piece.size[1] - 4], fill=255)
+        piece.putalpha(mask.filter(ImageFilter.GaussianBlur(2)))
+        img.alpha_composite(piece, (box[0], box[1]))
     sprite, (ox, oy) = tree_sprite(src)
     for x, y in NEW_TREES:
         img.alpha_composite(sprite, (int(x - ox), int(y - oy - 4)))

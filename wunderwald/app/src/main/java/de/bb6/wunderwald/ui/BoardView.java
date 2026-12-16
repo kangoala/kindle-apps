@@ -98,7 +98,7 @@ public class BoardView extends View {
         c.drawBitmap(map(), null, dst, bmp);
 
         Set<Integer> targets = game.phase == Game.MOVE ? game.targets() : Collections.<Integer>emptySet();
-        boolean treeMode = game.phase == Game.PEEK_ANY || game.phase == Game.GUESS;
+        boolean treeMode = game.phase == Game.PEEK_ANY || game.phase == Game.GUESS || game.phase == Game.JUMP;
         float fr = 11 * u;
 
         // Felder
@@ -245,7 +245,7 @@ public class BoardView extends View {
         if (e.getAction() != MotionEvent.ACTION_UP) return false;
         float tx = e.getX(), ty = e.getY();
         Board b = game.board;
-        if (game.phase == Game.PEEK_ANY || game.phase == Game.GUESS) {
+        if (game.phase == Game.PEEK_ANY || game.phase == Game.GUESS || game.phase == Game.JUMP) {
             int best = nearest(tx, ty, treeFields(), 45 * unit());
             if (best >= 0) listener.onTree(b.treeIndex.get(best));
             return true;

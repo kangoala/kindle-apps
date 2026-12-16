@@ -41,7 +41,8 @@ public class Session {
     private final List<String> lobbyNames = new ArrayList<>();
     private final List<String> lobbyDevices = new ArrayList<>();
     private int goal;
-    private boolean knockOut, doublePeek;
+    private boolean knockOut, split;
+    private int paschMode;
     private long seed;
     private int cpuCount, cpuLevel;
     private volatile boolean aiPending;
@@ -74,13 +75,14 @@ public class Session {
     // ================================================================ Gastgeber
 
     public static Session host(List<String> myNames, int cpuCount, int cpuLevel, int goal, boolean knockOut,
-                               boolean doublePeek, long seed, String device, Poster poster, int port) throws IOException {
+                               int paschMode, boolean split, long seed, String device, Poster poster, int port) throws IOException {
         Session s = new Session(true, device, poster);
         s.cpuCount = cpuCount;
         s.cpuLevel = cpuLevel;
         s.goal = goal;
         s.knockOut = knockOut;
-        s.doublePeek = doublePeek;
+        s.paschMode = paschMode;
+        s.split = split;
         s.seed = seed;
         for (String n : myNames) {
             s.lobbyNames.add(s.unique(n));
@@ -243,7 +245,8 @@ public class Session {
             o.put("tab", tab);
             o.put("goal", goal);
             o.put("knock", knockOut);
-            o.put("pasch", doublePeek);
+            o.put("pasch", paschMode);
+            o.put("split", split);
             lobby = o;
         } catch (JSONException ignored) {
         }
@@ -260,7 +263,7 @@ public class Session {
             if (game != null && game.phase != Game.OVER) return;
             boolean[] cp = new boolean[lobbyNames.size()];
             for (int i = 0; i < cp.length; i++) cp[i] = CPU.equals(lobbyDevices.get(i));
-            game = new Game(lobbyNames.toArray(new String[0]), cp, cpuLevel, goal, knockOut, doublePeek, seed);
+            game = new Game(lobbyNames.toArray(new String[0]), cp, cpuLevel, goal, knockOut, paschMode, split, seed);
             seed = System.nanoTime();
             devices = lobbyDevices.toArray(new String[0]);
         }
@@ -284,8 +287,20 @@ public class Session {
                     ok = game.usePasch();
                     break;
                 case "cancel":
-                    ok = game.phase == Game.PEEK_ANY;
+                    ok = game.phase == Game.PEEK_ANY || game.phase == Game.JUMP;
                     game.cancelPasch();
+                    break;
+                case "swap":
+                    ok = game.swapCard();
+                    break;
+                case "jump":
+                    ok = game.useJump();
+                    break;
+                case "die":
+                    ok = game.selectDie(v);
+                    break;
+                case "skip":
+                    ok = game.skipRest();
                     break;
                 case "tree":
                     ok = game.chooseTree(v);
@@ -544,7 +559,12 @@ public class Session {
         int g = lobby.optInt("goal");
         return "Sieg: " + (g == 0 ? "meiste Karten, wenn alle vergeben sind" : "zuerst " + g + " Karten")
                 + " · Hinauswerfen " + (lobby.optBoolean("knock") ? "an" : "aus")
-                + " · Pasch " + (lobby.optBoolean("pasch") ? "an" : "aus");
+                + " · Pasch: " + paschText(lobby.optInt("pasch"))
+                + " · Würfel " + (lobby.optBoolean("split") ? "einzeln" : "frei wählbar");
+    }
+
+    public static String paschText(int m) {
+        return m == Game.PASCH_PEEK ? "Baum ansehen" : m == Game.PASCH_SWAP_JUMP ? "Karte tauschen oder springen" : "aus";
     }
 
     /** Aktion des Spielers an diesem Tablet. */
