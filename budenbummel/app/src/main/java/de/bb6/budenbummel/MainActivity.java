@@ -508,6 +508,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         int pad = Ui.dp(this, 24);
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "Spielregeln", 30, Ui.GOLD, true));
+        box.addView(AppUpdate.button(this));
         String[][] parts = {
                 {"Ziel", "Auf dem Markt stehen 16 Buden in 8 Farben. Kauft Buden und kassiert Miete, wenn andere dort landen. Wer am Ende das meiste Geld hat, gewinnt."},
                 {"Start", "Jeder bekommt Startgeld (2 Spieler 20 Taler, 3 Spieler 18, 4 Spieler 16, 5 Spieler 14, 6 Spieler 12). Wer dran ist, würfelt mit einem Würfel und läuft so viele Felder weiter. Wer am Start vorbeikommt oder dort landet, bekommt 2 Taler."},

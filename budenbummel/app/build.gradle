@@ -12,29 +12,31 @@ android {
         minSdk 19
         //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
         targetSdk 25
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
+    // Signatur: Schlüsseldatei verschlüsselt im Repo, Passwort NUR im GitHub-Secret
+    // SAMMLUNG_SIGNING_PASSWORD (gleiches Secret wie die Spielesammlung).
+    def signPw = System.getenv('SAMMLUNG_SIGNING_PASSWORD')
     signingConfigs {
-        // Fester Schlüssel, damit spätere Versionen einfach drüberinstalliert werden können.
-        shared {
-            storeFile file('budenbummel.keystore')
-            storePassword 'budenbummel'
-            keyAlias 'budenbummel'
-            keyPassword 'budenbummel'
-            enableV1Signing true
-            enableV2Signing true
+        if (signPw) {
+            shared {
+                storeFile file('budenbummel-signatur.p12')
+                storeType 'pkcs12'
+                storePassword signPw
+                keyAlias 'budenbummel'
+                keyPassword signPw
+                enableV1Signing true
+                enableV2Signing true
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.shared
-        }
-        debug {
-            signingConfig signingConfigs.shared
+            if (signPw) signingConfig signingConfigs.shared
         }
     }
 
