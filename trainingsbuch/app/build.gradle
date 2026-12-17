@@ -11,19 +11,24 @@ android {
         minSdk 19
         //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
         targetSdk 25
-        versionCode 7
-        versionName '1.5.1'
+        versionCode 8
+        versionName '1.6'
     }
 
+    // Signatur: Schlüsseldatei verschlüsselt im Repo, Passwort NUR im GitHub-Secret
+    // SAMMLUNG_SIGNING_PASSWORD (gleiches Secret wie Spielesammlung und Spiele).
+    def signPw = System.getenv('SAMMLUNG_SIGNING_PASSWORD')
     signingConfigs {
-        // Fester Schlüssel, damit spätere Versionen einfach drüberinstalliert werden können.
-        shared {
-            storeFile file('trainingsbuch.keystore')
-            storePassword 'trainingsbuch'
-            keyAlias 'trainingsbuch'
-            keyPassword 'trainingsbuch'
-            enableV1Signing true
-            enableV2Signing true
+        if (signPw) {
+            shared {
+                storeFile file('trainingsbuch-signatur.p12')
+                storeType 'pkcs12'
+                storePassword signPw
+                keyAlias 'trainingsbuch'
+                keyPassword signPw
+                enableV1Signing true
+                enableV2Signing true
+            }
         }
     }
 
@@ -32,10 +37,7 @@ android {
             // Verkleinern, damit die SMB-Bibliothek (Windows-Freigabe) die App nicht aufbläht
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.shared
-        }
-        debug {
-            signingConfig signingConfigs.shared
+            if (signPw) signingConfig signingConfigs.shared
         }
     }
 

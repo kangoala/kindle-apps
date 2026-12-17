@@ -23,7 +23,26 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: APK bauen
-        run: gradle -p trainingsbuch assembleRelease --no-daemon --stacktrace
+        env:
+          SAMMLUNG_SIGNING_PASSWORD: ${{ secrets.SAMMLUNG_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SAMMLUNG_SIGNING_PASSWORD" ]; then
+            echo "::error::Das Secret SAMMLUNG_SIGNING_PASSWORD fehlt (Einstellungen → Secrets and variables → Actions)."
+            exit 1
+          fi
+          # Beim allerersten Mal: Schlüssel erzeugen, mit dem Passwort aus dem Secret verschlüsseln und ins Repo legen
+          K=trainingsbuch/app/trainingsbuch-signatur.p12
+          if [ ! -f "$K" ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$SAMMLUNG_SIGNING_PASSWORD" \
+              -keypass "$SAMMLUNG_SIGNING_PASSWORD" -alias trainingsbuch -keyalg RSA -keysize 3072 \
+              -validity 20000 -dname "CN=trainingsbuch, O=BB6"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$K"
+            git commit -m "Trainingsbuch: verschlüsselten Signaturschlüssel angelegt"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          gradle -p trainingsbuch assembleRelease --no-daemon --stacktrace
       - name: APK umbenennen
         run: cp trainingsbuch/app/build/outputs/apk/release/app-release.apk Trainingsbuch.apk
       - name: Versionsangabe für die Update-Prüfung der App
