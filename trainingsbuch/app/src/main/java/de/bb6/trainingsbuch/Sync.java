@@ -178,20 +178,29 @@ public final class Sync {
     }
 
     private static String explain(Exception e) {
-        String m = e.getMessage() == null ? e.toString() : e.getMessage();
+        android.util.Log.w("Trainingsbuch", "Abgleich", e);
+        // jcifs verpackt die eigentliche Ursache, deshalb alle Ursachen zusammen betrachten
+        StringBuilder all = new StringBuilder();
+        for (Throwable t = e; t != null && all.length() < 2000; t = t.getCause())
+            all.append(t.getMessage() == null ? t.toString() : t.getMessage()).append(" | ");
+        String m = all.toString();
+        String first = e.getMessage() == null ? e.toString() : e.getMessage();
         if (m.contains("Logon failure") || m.contains("LOGON_FAILURE")) return "Benutzername oder Passwort stimmt nicht.";
         if (m.contains("BAD_NETWORK_NAME") || m.contains("network name cannot be found"))
             return "Die Freigabe gibt es nicht. Stimmt der Name nach der Adresse (z. B. \\\\192.168.178.20\\Training)?";
         if (m.contains("ACCESS_DENIED") || m.contains("Access is denied")) return "Kein Schreibrecht auf dieser Freigabe.";
-        if (m.contains("Failed to connect")) return "Der Speicher antwortet nicht. Ist er eingeschaltet und das Tablet im selben WLAN?";
+        if (m.contains("Failed to connect") && (m.contains("refused") || m.contains("timed out") || m.contains("Unreachable")))
+            return "Der Speicher antwortet nicht. Ist er eingeschaltet und das Tablet im selben WLAN?";
         if (m.contains("401")) return "Benutzername oder Passwort stimmt nicht (HTTP 401).";
         if (m.contains("403")) return "Kein Schreibrecht in diesem Ordner (HTTP 403).";
-        if (m.contains("404") || m.contains("409")) return "Den Ordner gibt es auf dem Speicher nicht. Bitte erst anlegen (" + m + ").";
-        if (m.contains("405")) return "Der Speicher kann hier kein WebDAV. Ist WebDAV eingeschaltet und die Adresse richtig? (" + m + ")";
+        if (m.contains("404") || m.contains("409")) return "Den Ordner gibt es auf dem Speicher nicht. Bitte erst anlegen (" + first + ").";
+        if (m.contains("405")) return "Der Speicher kann hier kein WebDAV. Ist WebDAV eingeschaltet und die Adresse richtig? (" + first + ")";
         if (e instanceof java.net.UnknownHostException) return "Adresse nicht gefunden. Stimmt sie, und ist das Tablet im Heimnetz?";
         if (e instanceof java.net.SocketTimeoutException || e instanceof java.net.ConnectException)
             return "Der Speicher antwortet nicht. Ist er eingeschaltet und das Tablet im selben WLAN?";
-        return "Abgleich nicht möglich: " + m;
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        return "Abgleich nicht möglich: " + first + (root != e ? " (" + root + ")" : "");
     }
 
     private static void doRun(Context c, Result r) throws Exception {

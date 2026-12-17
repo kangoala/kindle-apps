@@ -155,6 +155,7 @@ sudo mkdir -p /tmp/tsmb/lock /tmp/tsmb/state /tmp/tsmb/cache /tmp/tsmb/priv /tmp
 printf 'geheim1\ngeheim1\n' | sudo smbpasswd -c smb.conf -s -a tester || true
 (sudo smbd -s smb.conf -D < /dev/null > /dev/null 2>&1 &)
 sleep 3
+(ss -ltnp 2>/dev/null | grep 4455; sudo cat shots/smbd.log | tail -20; ls -la smbroot) > shots/smb_diag.txt 2>&1 || true
 tap "Meine Trainings"; sleep 1
 adb shell input swipe 300 1500 300 100; sleep 1
 tap "Netzwerkspeicher"; shot 25_netzwerkspeicher 2
@@ -179,4 +180,6 @@ adb shell am start -n $PKG/.MainActivity --es update laden; shot 24_update_laden
 shot 24b_installer 10
 adb shell input keyevent 4; sleep 1
 adb logcat -d | grep -B2 -A30 "FATAL EXCEPTION" > shots/absturz.txt || true
+adb logcat -d -s Trainingsbuch:W > shots/logcat_abgleich.txt || true
+sudo chmod -R a+r shots || true
 ls -la shots
