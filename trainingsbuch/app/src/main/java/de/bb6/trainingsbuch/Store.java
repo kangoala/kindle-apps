@@ -167,8 +167,37 @@ public final class Store {
         return writeSomewhere(c, name, text);
     }
 
-    /** Erst in „Download“ schreiben; klappt das nicht, in den App-Ordner auf dem Speicher. */
+    /** Wo zuletzt gespeichert wurde, als Text für die Meldung. */
+    public static volatile String lastWhere = "";
+
+    /**
+     * In den selbst gewählten Ordner schreiben (falls eingestellt) und zusätzlich nach „Download“;
+     * klappt „Download“ nicht, in den App-Ordner auf dem Speicher.
+     */
     private static File writeSomewhere(Context c, String name, String text) throws IOException {
+        String folder = null;
+        try {
+            String mime = name.endsWith(".csv") ? "text/csv" : "text/plain";
+            if (Folder.write(c, name, text, mime)) folder = Folder.label(c) + "/" + name;
+        } catch (Exception e) {
+            Link.get().log("! Gewählter Ordner nicht beschreibbar: " + e.getMessage());
+        }
+        if (folder != null && !AutoExport.allowed(c)) {
+            lastWhere = folder;
+            return null;
+        }
+        File f = writeLocal(c, name, text);
+        lastWhere = (folder != null ? folder + "\n\nund " : "") + shortPath(f);
+        return f;
+    }
+
+    static String shortPath(File f) {
+        String p = f.getAbsolutePath();
+        int i = p.indexOf("/0/");
+        return i >= 0 ? "Interner Speicher/" + p.substring(i + 3) : p;
+    }
+
+    private static File writeLocal(Context c, String name, String text) throws IOException {
         try {
             File f = new File(downloads(), name);
             write(f, text);

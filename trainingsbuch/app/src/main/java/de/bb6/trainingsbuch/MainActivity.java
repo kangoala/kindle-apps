@@ -47,6 +47,7 @@ public class MainActivity extends Activity implements Link.Observer {
     private static final int REQ_STORAGE = 7;
     private static final int REQ_IMPORT = 8;
     private static final int REQ_BT_ON = 9;
+    private static final int REQ_FOLDER = 11;
     private static final int REQ_LOCATION = 10;
     private BtScan btScan;
     private LinearLayout btList;
@@ -531,13 +532,24 @@ public class MainActivity extends Activity implements Link.Observer {
         csv.setOnClickListener(x -> withStorage(() -> {
             try {
                 File f = Store.exportCsv(this, AutoExport.miles(this));
-                info("Gespeichert", "Die Tabelle liegt jetzt auf dem Tablet unter:\n\n" + shortPath(f)
+                info("Gespeichert", "Die Tabelle liegt jetzt unter:\n\n" + Store.lastWhere
                         + "\n\nAm PC: Tablet per USB anschließen, „Dateien übertragen“ wählen, diesen Ordner öffnen.");
             } catch (Exception e) {
                 toast("Fehler: " + e.getMessage());
             }
         }));
         v.addView(csv, Ui.fillWidth(this, 16));
+        if (Folder.supported()) {
+            String lbl = Folder.label(this);
+            Button fold = Ui.button(this, lbl == null ? "Speicherordner wählen (z. B. Cloud oder SD-Karte)"
+                    : "Speicherordner: " + lbl + "  (ändern)", Ui.PANEL_LIGHT);
+            fold.setOnClickListener(x -> chooseFolder());
+            v.addView(fold, Ui.fillWidth(this, 10));
+            if (lbl != null) {
+                v.addView(Ui.text(this, "Nach jedem Training landen die Tabellen automatisch auch in diesem Ordner.",
+                        14, Ui.MUTED, false), Ui.fillWidth(this, 4));
+            }
+        }
         Button imp = Ui.button(this, "Alte Trainings aus LFconnect übernehmen", Ui.PANEL_LIGHT);
         imp.setOnClickListener(x -> askImport());
         v.addView(imp, Ui.fillWidth(this, 10));
@@ -628,7 +640,7 @@ public class MainActivity extends Activity implements Link.Observer {
             series.setOnClickListener(x -> withStorage(() -> {
                 try {
                     File file = Store.exportSeries(this, w, AutoExport.miles(this), 5);
-                    info("Gespeichert", "Der Verlauf liegt jetzt auf dem Tablet unter:\n\n" + shortPath(file)
+                    info("Gespeichert", "Der Verlauf liegt jetzt unter:\n\n" + Store.lastWhere
                             + "\n\nDie Datei lässt sich mit Excel oder LibreOffice Calc öffnen und als Diagramm darstellen.");
                 } catch (Exception e) {
                     toast("Fehler: " + e.getMessage());
@@ -1323,6 +1335,33 @@ public class MainActivity extends Activity implements Link.Observer {
         }
     }
 
+    // ---------- Speicherordner ----------
+
+    private void chooseFolder() {
+        if (Folder.get(this) == null) {
+            pickFolder();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Speicherordner")
+                .setMessage("Zurzeit: " + Folder.label(this))
+                .setPositiveButton("Anderen Ordner wählen", (d, i) -> pickFolder())
+                .setNeutralButton("Nicht mehr verwenden", (d, i) -> {
+                    Folder.clear(this);
+                    show(Screen.LIST);
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void pickFolder() {
+        try {
+            startActivityForResult(Folder.pickIntent(), REQ_FOLDER);
+        } catch (Exception e) {
+            info("Keine Ordnerauswahl", "Auf diesem Gerät gibt es keine Ordnerauswahl.");
+        }
+    }
+
     // ---------- Update über GitHub ----------
 
     private void autoCheckUpdate() {
@@ -1431,7 +1470,7 @@ public class MainActivity extends Activity implements Link.Observer {
         save.setOnClickListener(x -> withStorage(() -> {
             try {
                 File f = Store.exportLog(this, link.logText());
-                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + shortPath(f));
+                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + Store.lastWhere);
             } catch (Exception e) {
                 toast("Fehler: " + e.getMessage());
             }
@@ -1573,6 +1612,21 @@ public class MainActivity extends Activity implements Link.Observer {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FOLDER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Folder.set(this, data);
+                try {
+                    File f = Store.exportCsv(this, AutoExport.miles(this));
+                    info("Ordner eingestellt", "Ab jetzt speichert die App die Tabellen auch hier:\n\n" + Folder.label(this)
+                            + "\n\nDie Gesamttabelle liegt schon dort.");
+                } catch (Exception e) {
+                    info("Ordner eingestellt", "Der Ordner ist gewählt, aber die Probe-Datei ließ sich nicht schreiben: "
+                            + e.getMessage());
+                }
+            }
+            show(screen);
+            return;
+        }
         if (requestCode == REQ_BT_ON) {
             if (resultCode == RESULT_OK) startBtScan();
             else toast("Ohne Bluetooth kann nicht gesucht werden.");
@@ -1680,7 +1734,7 @@ public class MainActivity extends Activity implements Link.Observer {
         save.setOnClickListener(x -> withStorage(() -> {
             try {
                 File f = Store.exportLog(this, link.logText());
-                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + shortPath(f));
+                info("Gespeichert", "Das Protokoll liegt auf dem Tablet unter:\n\n" + Store.lastWhere);
             } catch (Exception e) {
                 toast("Fehler: " + e.getMessage());
             }
@@ -1785,7 +1839,7 @@ public class MainActivity extends Activity implements Link.Observer {
     }
 
     private void withStorage(Runnable r) {
-        if (AutoExport.allowed(this)) {
+        if (AutoExport.allowed(this) || Folder.get(this) != null) {
             r.run();
         } else if (Build.VERSION.SDK_INT >= 23) {
             afterPermission = r;

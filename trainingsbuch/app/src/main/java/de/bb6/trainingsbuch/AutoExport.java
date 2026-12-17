@@ -37,7 +37,7 @@ public final class AutoExport {
 
     /** Gesamttabelle und – für ein gerade gespeichertes Training – dessen Verlauf schreiben. */
     public static void run(Context c, Workout w) {
-        if (!allowed(c)) return;
+        if (!allowed(c) && Folder.get(c) == null) return;
         try {
             Store.exportCsv(c, miles(c));
             if (w != null && w.samples.size() > 1) Store.exportSeries(c, w, miles(c), 5);

@@ -59,6 +59,16 @@ python3 trainingsbuch/tools/make_test_backup.py lfconnect.ab
 adb push lfconnect.ab /sdcard/Download/lfconnect.ab
 tap "Meine Trainings"; sleep 1
 adb shell input swipe 300 1500 300 100; adb shell input swipe 300 1500 300 100; sleep 1
+tap "Speicherordner"; shot 15b_ordnerwahl 4
+# Ordnerauswahl von Android: Seitenmenü öffnen, internen Speicher, dann Download wählen
+adb shell input keyevent 82 || true
+python3 trainingsbuch/tools/tap.py "Show roots" || python3 trainingsbuch/tools/tap.py "Navigate up" || true; sleep 2; shot 15c_ordner_menue 1
+python3 trainingsbuch/tools/tap.py "Android SDK" || python3 trainingsbuch/tools/tap.py "Internal" || true; sleep 2
+python3 trainingsbuch/tools/tap.py "Download" || true; sleep 2; shot 15d_ordner_download 1
+python3 trainingsbuch/tools/tap.py "SELECT" || python3 trainingsbuch/tools/tap.py "Auswählen" || true; sleep 2
+python3 trainingsbuch/tools/tap.py "ALLOW" || true; shot 15e_ordner_gewaehlt 3
+tap "OK" || true; sleep 1; shot 15f_liste_mit_ordner 1
+adb shell input swipe 300 1500 300 100; sleep 1
 tap "Alte Trainings"; shot 16_import_frage 2
 tap "Datei auswählen"; shot 16b_dateiauswahl 4
 adb shell input keyevent 4; sleep 2
