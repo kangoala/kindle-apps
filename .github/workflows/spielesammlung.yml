@@ -111,6 +111,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download spielesammlung-latest --repo "$GITHUB_REPOSITORY" -p Spielesammlung.apk
+          # Einzel-Apps daneben installieren: prüft, dass sich nichts in die Quere kommt
+          mkdir -p einzel
+          for t in trainingsbuch-latest wunderwald-latest; do
+            gh release download $t --repo "$GITHUB_REPOSITORY" -p '*.apk' -D einzel || true
+          done
           bash spielesammlung/tools/fetch_games.sh
           curl -fsSL --retry 5 --retry-delay 10 -o json.jar https://maven-central.storage-download.googleapis.com/maven2/org/json/json/20240303/json-20240303.jar || curl -fsSL --retry 5 --retry-delay 20 -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           mkdir bot

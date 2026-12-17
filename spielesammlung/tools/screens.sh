@@ -6,7 +6,8 @@ shot() { sleep "${2:-2}"; adb shell screencap -p /data/local/tmp/s.png; adb pull
 tap() { python3 spielesammlung/tools/tap.py "$1" 3; }
 top() { adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|mFocusedActivity' | tee -a shots/aktivitaeten.txt; }
 PKG=de.bb6.spielesammlung
-adb install -r Spielesammlung.apk || { echo "INSTALLATION FEHLGESCHLAGEN" > shots/FEHLER.txt; exit 0; }
+for e in einzel/*.apk; do adb install -r "$e" >> shots/einzel-apps.txt 2>&1; done
+adb install -r Spielesammlung.apk > shots/installation.txt 2>&1 || { cat shots/installation.txt > shots/FEHLER.txt; cat shots/FEHLER.txt; exit 1; }
 adb shell settings put global window_animation_scale 0
 adb shell settings put global hide_error_dialogs 1   # keine „reagiert nicht“-Fenster des langsamen Emulators
 adb shell am start -n $PKG/.MainActivity; shot 01_start 10

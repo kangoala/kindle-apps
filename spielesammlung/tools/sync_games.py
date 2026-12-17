@@ -105,11 +105,18 @@ def make_manifest(src, dst, fix, namespace):
     app = root.find("application")
     theme, label, icon = app.get(A + "theme"), app.get(A + "label"), app.get(A + "icon")
     activities = []
+    authorities = {}
     new_app = ET.Element("application")
     for child in list(app):
         n = child.get(A + "name")
         if n and n.startswith("."):
             child.set(A + "name", namespace + n)
+        # Provider-Namen müssen auf dem Gerät einmalig sein – sonst lässt sich die Sammlung
+        # nicht neben der Einzel-App installieren („Konflikt mit bestehendem Paket“).
+        auth = child.get(A + "authorities")
+        if child.tag == "provider" and auth and not auth.startswith("de.bb6.spielesammlung."):
+            child.set(A + "authorities", ";".join("de.bb6.spielesammlung." + a for a in auth.split(";")))
+            authorities.update({a: "de.bb6.spielesammlung." + a for a in auth.split(";")})
         if child.tag == "activity":
             for f in list(child.findall("intent-filter")):
                 cats = [c.get(A + "name") for c in f.findall("category")]
@@ -132,6 +139,18 @@ def make_manifest(src, dst, fix, namespace):
     out.append(new_app)
     ET.indent(out)
     open(dst, "w", encoding="utf-8").write('<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(out, encoding="unicode"))
+    # Gleiche Namen auch im Java-Code ersetzen
+    java_dir = os.path.join(os.path.dirname(dst), "java")
+    for root_dir, _, files in os.walk(java_dir):
+        for f in files:
+            if f.endswith(".java"):
+                path = os.path.join(root_dir, f)
+                text = open(path, encoding="utf-8").read()
+                new = text
+                for a, b in authorities.items():
+                    new = new.replace('"' + a + '"', '"' + b + '"')
+                if new != text:
+                    open(path, "w", encoding="utf-8").write(new)
     return activities
 
 
