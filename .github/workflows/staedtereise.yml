@@ -23,7 +23,28 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: APK bauen
-        run: gradle -p staedtereise assembleRelease --no-daemon --stacktrace
+        env:
+          SAMMLUNG_SIGNING_PASSWORD: ${{ secrets.SAMMLUNG_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SAMMLUNG_SIGNING_PASSWORD" ]; then
+            echo "::error::Das Secret SAMMLUNG_SIGNING_PASSWORD fehlt (Einstellungen → Secrets and variables → Actions)."
+            exit 1
+          fi
+          K=staedtereise/app/staedtereise-signatur.p12
+          if [ ! -f "$K" ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$SAMMLUNG_SIGNING_PASSWORD" \
+              -keypass "$SAMMLUNG_SIGNING_PASSWORD" -alias staedtereise -keyalg RSA -keysize 3072 \
+              -validity 20000 -dname "CN=staedtereise, O=BB6"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$K"
+            git commit -m "staedtereise: verschlüsselten Signaturschlüssel angelegt"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          gradle -p staedtereise assembleRelease --no-daemon --stacktrace
+          vc=$(grep -oP 'versionCode \K\d+' staedtereise/app/build.gradle); vn=$(grep -oP "versionName '\K[^']+" staedtereise/app/build.gradle)
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "$vc" "$vn" > version.json
+          cat version.json
       - name: APK umbenennen
         run: cp staedtereise/app/build/outputs/apk/release/app-release.apk Staedtereise.apk
       - uses: actions/upload-artifact@v4
@@ -35,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete staedtereise-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
-          gh release create staedtereise-latest Staedtereise.apk --repo "$GITHUB_REPOSITORY" \
+          gh release create staedtereise-latest Staedtereise.apk version.json --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --prerelease \
             --title "Städtereise – neueste Version" \
             --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren."
