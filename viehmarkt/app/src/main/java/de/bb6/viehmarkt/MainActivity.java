@@ -529,6 +529,7 @@ public class MainActivity extends Activity implements Session.Listener {
         int pad = Ui.dp(this, 24);
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "So wird gespielt", 30, Ui.GOLD, true));
+        box.addView(AppUpdate.button(this));
         box.addView(Ui.spacer(this, 8));
         StringBuilder vals = new StringBuilder();
         for (int t = 0; t < 10; t++) {
