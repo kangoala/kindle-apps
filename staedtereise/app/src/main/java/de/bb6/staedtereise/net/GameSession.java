@@ -287,6 +287,14 @@ public class GameSession {
         broadcast();
     }
 
+    /** Nur für den Emulator-Test. */
+    public void testQuiz() {
+        synchronized (this) {
+            if (engine != null) engine.testQuiz();
+        }
+        broadcast();
+    }
+
     /** Gastgeber: gespeichertes Spiel (nur Spieler an diesem Tablet) fortsetzen. */
     public static GameSession resume(Engine e, String device, Poster poster) {
         GameSession s = new GameSession(true, device, poster);
@@ -374,6 +382,9 @@ public class GameSession {
                     case "fly":
                         engine.fly(pid, a.optInt("city", -1));
                         break;
+                    case "answer":
+                        engine.answer(pid, a.optInt("choice", -1));
+                        break;
                     default:
                         err = "Unbekannte Aktion.";
                 }
@@ -422,7 +433,8 @@ public class GameSession {
             if (engine == null || Engine.OVER.equals(engine.phase) || engine.currentPlayer().bot == 0 || botBusy) return;
             botBusy = true;
         }
-        final long wait = Engine.ROLL.equals(engine.phase) ? botDelay * 3 / 2 : botDelay;
+        final long wait = Engine.QUIZ.equals(engine.phase) ? botDelay * 3
+                : Engine.ROLL.equals(engine.phase) ? botDelay * 3 / 2 : botDelay;
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {

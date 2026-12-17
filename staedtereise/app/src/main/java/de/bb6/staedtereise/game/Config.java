@@ -15,6 +15,8 @@ public class Config {
     public boolean secret = true;
     /** Spiel endet, sobald der Erste zu Hause ist (sonst wird um alle Plätze weitergespielt). */
     public boolean endAtFirst = false;
+    /** Quizfrage beim Erreichen einer Zielstadt; falsch = eine Runde aussetzen. */
+    public boolean quiz = true;
 
     public static final int[] TARGET_CHOICES = {3, 4, 5, 6, 7, 8};
 
@@ -25,6 +27,7 @@ public class Config {
         o.put("six", sixAgain);
         o.put("secret", secret);
         o.put("endFirst", endAtFirst);
+        o.put("quiz", quiz);
         return o;
     }
 
@@ -36,6 +39,7 @@ public class Config {
         c.sixAgain = o.optBoolean("six", c.sixAgain);
         c.secret = o.optBoolean("secret", c.secret);
         c.endAtFirst = o.optBoolean("endFirst", c.endAtFirst);
+        c.quiz = o.optBoolean("quiz", c.quiz);
         return c;
     }
 
@@ -43,6 +47,7 @@ public class Config {
         return targets + " Zielstädte je Spieler\n"
                 + "Flughäfen: " + (flights ? "ja" : "nein") + " · Bei 6 nochmal: " + (sixAgain ? "ja" : "nein") + "\n"
                 + "Zielkarten der anderen: " + (secret ? "verdeckt" : "offen") + "\n"
+                + "Quizfragen an Zielstädten: " + (quiz ? "ja (falsch = 1 Runde aussetzen)" : "nein") + "\n"
                 + "Spielende: " + (endAtFirst ? "sobald der Erste zu Hause ist" : "alle Plätze werden ausgespielt");
     }
 }

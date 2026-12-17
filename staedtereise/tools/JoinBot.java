@@ -33,7 +33,15 @@ public class JoinBot {
             }
             JSONObject act = new JSONObject();
             act.put("pid", me);
-            if ("ROLL".equals(v.getString("phase"))) {
+            if ("QUIZ".equals(v.getString("phase"))) {
+                JSONObject q = v.optJSONObject("quiz");
+                if (q == null) throw new RuntimeException("Quizfrage fehlt");
+                if (q.has("right") || q.has("correct")) throw new RuntimeException("Lösung sichtbar!");
+                act.put("a", "answer");
+                act.put("choice", (int) (Math.random() * 4));
+                s.act(act);
+                System.out.println("bot answered: " + q.optString("q"));
+            } else if ("ROLL".equals(v.getString("phase"))) {
                 act.put("a", "roll");
                 s.act(act);
                 System.out.println("bot rolled");

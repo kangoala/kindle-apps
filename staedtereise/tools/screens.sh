@@ -34,6 +34,12 @@ tap "▣"; sleep 1
 tap "Menü"; shot 12_menue 1
 tap "Spiel jetzt"; tap "Ja, beenden"; shot 13_spielende 3
 
+# Quizfrage an einer Zielstadt
+adb shell am force-stop $PKG
+adb shell am start -n $PKG/.MainActivity --es demo quiz; shot 13b_quizfrage 5
+tap "A)"; shot 13c_quiz_antwort 2
+tap "Würfeln"; sleep 1; tap "Test-Zug"; shot 13d_naechster 3
+
 # Gastgeber + Test-Mitspieler über das Netzwerk
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo lobby; sleep 4

@@ -72,6 +72,11 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             prefs.edit().putString("device", device).apply();
         }
         nsd = new NsdHelper(this);
+        try {
+            de.bb6.staedtereise.game.Quiz.load(getAssets().open("fragen.txt"));
+        } catch (Exception ignored) {
+            // ohne Fragendatei läuft das Spiel einfach ohne Quiz
+        }
         String d = getIntent() != null ? getIntent().getStringExtra("demo") : null;
         if (d != null) {
             startDemo(d);
@@ -94,7 +99,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         List<String> names = new ArrayList<>();
         names.add("Anna");
         Config cfg = new Config();
-        if ("hotseat".equals(mode)) {
+        if ("hotseat".equals(mode) || "quiz".equals(mode)) {
             names.add("Ben");
             names.add("Computer");
         } else {
@@ -102,7 +107,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             cfg.secret = true;
         }
         try {
-            session = GameSession.host(cfg, names, "hotseat".equals(mode) ? new int[]{0, 0, 2} : null, "lobby".equals(mode), device, poster);
+            session = GameSession.host(cfg, names, "lobby".equals(mode) ? null : new int[]{0, 0, 2}, "lobby".equals(mode), device, poster);
             session.testSeed = 42;
         } catch (Exception e) {
             onMessage(e.getMessage());
@@ -110,8 +115,9 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             return;
         }
         session.setListener(this);
-        if ("hotseat".equals(mode)) {
+        if ("hotseat".equals(mode) || "quiz".equals(mode)) {
             session.startGame();
+            if ("quiz".equals(mode)) session.testQuiz();
             showGame();
         } else {
             showLobby();
@@ -426,6 +432,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         final CheckBox flights = check(right, "Flughäfen ✈: statt zu würfeln von Flughafen zu Flughafen fliegen", cfg.flights);
         final CheckBox six = check(right, "Bei einer 6 noch einmal würfeln", cfg.sixAgain);
         final CheckBox secret = check(right, "Zielkarten verdeckt (die anderen sehen nur, wie viele Ziele geschafft sind)", cfg.secret);
+        final CheckBox quiz = check(right, "❓ Quizfrage an jeder Zielstadt (falsch = eine Runde aussetzen)", cfg.quiz);
         right.addView(Ui.spacer(this, 6));
         right.addView(Ui.text(this, "Spielende", 17, Ui.TEXT, true));
         final RadioGroup end = new RadioGroup(this);
@@ -450,6 +457,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.flights = flights.isChecked();
                 cfg.sixAgain = six.isChecked();
                 cfg.secret = secret.isChecked();
+                cfg.quiz = quiz.isChecked();
                 cfg.endAtFirst = end.getCheckedRadioButtonId() == 3001;
                 try {
                     prefs.edit().putString("config", cfg.toJson().toString()).apply();

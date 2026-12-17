@@ -15,7 +15,7 @@ import java.util.Random;
 /** Die Spielregeln. Läuft nur auf dem Gastgeber-Tablet; die anderen bekommen eine Ansicht (view). */
 public class Engine {
 
-    public static final String ROLL = "ROLL", MOVE = "MOVE", OVER = "OVER";
+    public static final String ROLL = "ROLL", MOVE = "MOVE", QUIZ = "QUIZ", OVER = "OVER";
     public static final int MAX_PLAYERS = 6;
 
     public static class RuleException extends Exception {
@@ -37,6 +37,9 @@ public class Engine {
         public int steps, flights, turns;
         /** 0 = Mensch, 1 = Computer gemütlich, 2 = Computer schlau. */
         public int bot;
+        /** Falsche Quizantwort: setzt die nächste Runde aus. */
+        public boolean skip;
+        public int quizRight, quizWrong;
 
         public int visitedCount() {
             int n = 0;
@@ -64,6 +67,14 @@ public class Engine {
     private boolean animFly = false;
     private int nextRank = 1;
     private final Random rnd;
+    // Quiz: offene Frage (Stadt, Nummer, Reihenfolge der Antworten) und das letzte Ergebnis
+    private int quizCity = -1, quizNo = -1;
+    private int[] quizOrder = new int[0];
+    private boolean quizAgain;
+    private int quizSeq = 0, resPid = -1, resCity = -1, resNo = -1, resChosen = -1;
+    private int[] resOrder = new int[0];
+    /** Schon gestellte Fragen je Stadt (Bitmaske), damit sich nichts zu schnell wiederholt. */
+    private final Map<Integer, Integer> asked = new LinkedHashMap<>();
 
     public Engine(Config cfg, List<String[]> people, long seed) {
         config = cfg;
@@ -175,10 +186,14 @@ public class Engine {
         String count = went < die ? went + (went == 1 ? " Feld" : " Felder") + " (von " + die + ")" : die + (die == 1 ? " Feld" : " Felder");
         StringBuilder sb = new StringBuilder(p.name + " fährt " + count
                 + (board.isCity(node) ? " nach " + board.name(node) : " und ist jetzt " + board.where(node)) + ".");
-        arrive(p, sb);
+        int quiz = arrive(p, sb);
         boolean again = config.sixAgain && die == 6 && p.rank == 0 && !OVER.equals(phase);
         reach.clear();
         die = 0;
+        if (quiz >= 0) {
+            startQuiz(p, quiz, again, sb);
+            return;
+        }
         if (again) {
             phase = ROLL;
             sb.append(" Eine 6 – noch einmal würfeln!");
@@ -205,17 +220,23 @@ public class Engine {
         setAnim(p.id, new int[]{p.pos, city}, true);
         StringBuilder sb = new StringBuilder(p.name + " fliegt von " + board.name(p.pos) + " nach " + board.name(city) + ".");
         p.pos = city;
-        arrive(p, sb);
+        int quiz = arrive(p, sb);
+        if (quiz >= 0) {
+            startQuiz(p, quiz, false, sb);
+            return;
+        }
         message = sb.toString();
         addLog(message);
         nextTurn();
     }
 
-    private void arrive(Player p, StringBuilder sb) {
-        int node = p.pos;
+    /** Gibt die Stadt zurück, zu der jetzt eine Quizfrage kommt (sonst -1). */
+    private int arrive(Player p, StringBuilder sb) {
+        int node = p.pos, quiz = -1;
         for (int k = 0; k < p.targets.length; k++) {
             if (p.targets[k] == node && !p.visited[k]) {
                 p.visited[k] = true;
+                if (quizActive() && Quiz.get().count(node) > 0) quiz = node;
                 sb.append(" Ziel erreicht! (").append(p.visitedCount()).append(" von ").append(p.targets.length).append(")");
                 if (p.allVisited()) sb.append(" Jetzt schnell zurück nach ").append(board.name(p.home)).append("!");
             }
@@ -225,6 +246,93 @@ public class Engine {
             sb.append(p.rank == 1 ? " 🏆 " + p.name + " ist als Erste(r) wieder zu Hause und gewinnt!"
                     : " " + p.name + " ist zu Hause – Platz " + p.rank + ".");
         }
+        return quiz;
+    }
+
+    // ================================================================ Quiz
+
+    public boolean quizActive() {
+        return config.quiz && Quiz.get() != null;
+    }
+
+    private void startQuiz(Player p, int city, boolean again, StringBuilder sb) {
+        Quiz qz = Quiz.get();
+        int n = qz.count(city);
+        int mask = asked.containsKey(city) ? asked.get(city) : 0;
+        if (Integer.bitCount(mask) >= n) mask = 0;
+        List<Integer> free = new ArrayList<>();
+        for (int k = 0; k < n; k++) if ((mask & (1 << k)) == 0) free.add(k);
+        quizNo = free.get(rnd.nextInt(free.size()));
+        asked.put(city, mask | (1 << quizNo));
+        quizCity = city;
+        List<Integer> order = new ArrayList<>();
+        for (int k = 0; k < 4; k++) order.add(k);
+        Collections.shuffle(order, rnd);
+        quizOrder = new int[4];
+        for (int k = 0; k < 4; k++) quizOrder[k] = order.get(k);
+        quizAgain = again;
+        phase = QUIZ;
+        sb.append(" Quizfrage zu ").append(board.name(city)).append("!");
+        message = sb.toString();
+        addLog(message);
+    }
+
+    /** Nur für den Emulator-Test: der Spieler am Zug landet sofort in seinem ersten offenen Ziel. */
+    public void testQuiz() {
+        Player p = currentPlayer();
+        if (!ROLL.equals(phase) || !quizActive()) return;
+        for (int k = 0; k < p.targets.length; k++) {
+            if (p.visited[k]) continue;
+            setAnim(p.id, new int[]{p.pos, p.targets[k]}, true);
+            p.pos = p.targets[k];
+            StringBuilder sb = new StringBuilder(p.name + " ist in " + board.name(p.pos) + ".");
+            int quiz = arrive(p, sb);
+            if (quiz >= 0) startQuiz(p, quiz, false, sb);
+            return;
+        }
+    }
+
+    /** Index der richtigen Antwort in der angezeigten Reihenfolge (nur für Computer-Spieler auf dem Gastgeber). */
+    public int quizCorrectChoice() {
+        for (int k = 0; k < quizOrder.length; k++) if (quizOrder[k] == 0) return k;
+        return -1;
+    }
+
+    public void answer(int pid, int choice) throws RuleException {
+        Player p = checkTurn(pid);
+        if (!QUIZ.equals(phase)) throw new RuleException("Gerade ist keine Quizfrage offen.");
+        if (choice < 0 || choice > 3) throw new RuleException("Bitte eine Antwort wählen.");
+        boolean ok = quizOrder[choice] == 0;
+        Quiz.Question q = Quiz.get().question(quizCity, quizNo);
+        quizSeq++;
+        resPid = p.id;
+        resCity = quizCity;
+        resNo = quizNo;
+        resOrder = quizOrder;
+        resChosen = choice;
+        quizCity = -1;
+        quizNo = -1;
+        quizOrder = new int[0];
+        StringBuilder sb = new StringBuilder();
+        if (ok) {
+            p.quizRight++;
+            sb.append("✅ ").append(p.name).append(" antwortet richtig: ").append(q.answers[0]).append(".");
+        } else {
+            p.quizWrong++;
+            if (p.rank == 0) p.skip = true;
+            sb.append("❌ ").append(p.name).append(" antwortet falsch (richtig wäre: ").append(q.answers[0]).append(")")
+                    .append(p.rank == 0 ? " und muss eine Runde aussetzen." : ".");
+        }
+        if (ok && quizAgain && p.rank == 0) {
+            phase = ROLL;
+            sb.append(" Eine 6 – noch einmal würfeln!");
+            message = sb.toString();
+            addLog(message);
+            return;
+        }
+        message = sb.toString();
+        addLog(message);
+        nextTurn();
     }
 
     private void setAnim(int pid, int[] path, boolean fly) {
@@ -241,9 +349,19 @@ public class Engine {
             finishRanking();
             return;
         }
-        do {
+        while (true) {
             current = (current + 1) % players.size();
-        } while (players.get(current).rank != 0);
+            Player q = players.get(current);
+            if (q.rank != 0) continue;
+            if (q.skip) {
+                q.skip = false;
+                String s = q.name + " setzt diese Runde aus.";
+                message = message.isEmpty() ? s : message + " " + s;
+                addLog(s);
+                continue;
+            }
+            break;
+        }
         phase = ROLL;
         die = 0;
     }
@@ -363,6 +481,9 @@ public class Engine {
             o.put("turns", p.turns);
             o.put("flights", p.flights);
             o.put("bot", p.bot);
+            o.put("skip", p.skip);
+            o.put("qr", p.quizRight);
+            o.put("qw", p.quizWrong);
             if (own || !config.secret || OVER.equals(phase)) {
                 JSONArray ts = new JSONArray();
                 for (int k = 0; k < p.targets.length; k++) {
@@ -381,6 +502,16 @@ public class Engine {
         for (int n : reach.keySet()) r.put(n);
         v.put("reach", r);
         v.put("canFly", !OVER.equals(phase) && canFly(currentPlayer()));
+        if (QUIZ.equals(phase) && quizCity >= 0) v.put("quiz", quizJson(current, quizCity, quizNo, quizOrder));
+        if (resPid >= 0) {
+            JSONObject r2 = quizJson(resPid, resCity, resNo, resOrder);
+            r2.put("seq", quizSeq);
+            r2.put("chosen", resChosen);
+            int right = 0;
+            for (int k = 0; k < resOrder.length; k++) if (resOrder[k] == 0) right = k;
+            r2.put("right", right);
+            v.put("quizRes", r2);
+        }
         JSONObject a = new JSONObject();
         a.put("seq", animSeq);
         a.put("pid", animPid);
@@ -393,6 +524,18 @@ public class Engine {
         for (String s : log) lg.put(s);
         v.put("log", lg);
         return v;
+    }
+
+    private JSONObject quizJson(int pid, int city, int no, int[] order) throws JSONException {
+        Quiz.Question q = Quiz.get().question(city, no);
+        JSONObject o = new JSONObject();
+        o.put("pid", pid);
+        o.put("city", city);
+        o.put("q", q.text);
+        JSONArray a = new JSONArray();
+        for (int k : order) a.put(q.answers[k]);
+        o.put("a", a);
+        return o;
     }
 
     // ================================================================ Speichern
@@ -417,6 +560,9 @@ public class Engine {
             q.put("turns", p.turns);
             q.put("flights", p.flights);
             q.put("bot", p.bot);
+            q.put("skip", p.skip);
+            q.put("qr", p.quizRight);
+            q.put("qw", p.quizWrong);
             JSONArray t = new JSONArray(), vi = new JSONArray();
             for (int k = 0; k < p.targets.length; k++) {
                 t.put(p.targets[k]);
@@ -430,6 +576,17 @@ public class Engine {
         JSONArray lg = new JSONArray();
         for (String s : log) lg.put(s);
         o.put("log", lg);
+        JSONObject as = new JSONObject();
+        for (Map.Entry<Integer, Integer> en : asked.entrySet()) as.put(String.valueOf(en.getKey()), en.getValue());
+        o.put("asked", as);
+        if (QUIZ.equals(phase)) {
+            o.put("qCity", quizCity);
+            o.put("qNo", quizNo);
+            JSONArray qo = new JSONArray();
+            for (int k : quizOrder) qo.put(k);
+            o.put("qOrder", qo);
+            o.put("qAgain", quizAgain);
+        }
         return o;
     }
 
@@ -453,6 +610,9 @@ public class Engine {
             p.turns = q.optInt("turns");
             p.flights = q.optInt("flights");
             p.bot = q.optInt("bot");
+            p.skip = q.optBoolean("skip");
+            p.quizRight = q.optInt("qr");
+            p.quizWrong = q.optInt("qw");
             JSONArray t = q.getJSONArray("targets"), vi = q.getJSONArray("visited");
             p.targets = new int[t.length()];
             p.visited = new boolean[t.length()];
@@ -464,6 +624,27 @@ public class Engine {
         }
         JSONArray lg = o.optJSONArray("log");
         for (int i = 0; lg != null && i < lg.length(); i++) e.log.add(lg.getString(i));
+        JSONObject as = o.optJSONObject("asked");
+        if (as != null) {
+            JSONArray keys = as.names();
+            for (int i = 0; keys != null && i < keys.length(); i++)
+                e.asked.put(Integer.parseInt(keys.getString(i)), as.getInt(keys.getString(i)));
+        }
+        if (QUIZ.equals(e.phase)) {
+            e.quizCity = o.optInt("qCity", -1);
+            e.quizNo = o.optInt("qNo", -1);
+            JSONArray qo = o.optJSONArray("qOrder");
+            e.quizAgain = o.optBoolean("qAgain");
+            if (qo != null && qo.length() == 4 && Quiz.get() != null && e.quizCity >= 0
+                    && e.quizNo >= 0 && e.quizNo < Quiz.get().count(e.quizCity)) {
+                e.quizOrder = new int[4];
+                for (int k = 0; k < 4; k++) e.quizOrder[k] = qo.getInt(k);
+            } else {
+                e.quizCity = -1;
+                e.phase = ROLL;
+                e.nextTurn();
+            }
+        }
         // Ein angefangener Wurf wird wiederholt, damit nichts Halbes übrig bleibt
         if (MOVE.equals(e.phase)) {
             e.die = o.optInt("die");

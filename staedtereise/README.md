@@ -29,3 +29,10 @@ Aufbau des Codes:
 - `net/` – WLAN-Spiel (Gastgeber/Beitreten, automatische Suche)
 - `ui/` – Kartenansicht mit Zoom, Würfel, Spielbildschirm
 - `MainActivity` – Bildschirme (Start, Vorauswahl, Lobby, Beitreten, Spiel, Regeln)
+
+## Quizfragen (ab 1.5)
+
+`app/src/main/assets/fragen.txt` enthält 880 Fragen (10 je Stadt), eine pro Zeile:
+`Stadt|Frage|richtige Antwort|falsch|falsch|falsch`. Die Antworten werden im Spiel gemischt.
+Endet ein Zug in einer eigenen Zielstadt, kommt eine zufällige (möglichst noch nicht gestellte) Frage;
+falsch = eine Runde aussetzen. SimTest prüft, dass jede Stadt genau 10 Fragen hat.

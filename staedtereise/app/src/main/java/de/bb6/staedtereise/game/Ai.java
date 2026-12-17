@@ -19,6 +19,14 @@ public final class Ai {
         Engine.Player p = e.currentPlayer();
         Board b = e.board;
         int level = Math.max(1, p.bot);
+        if (Engine.QUIZ.equals(e.phase)) {
+            int right = e.quizCorrectChoice();
+            int chance = level >= 2 ? 85 : 60;
+            int choice = right;
+            if (RND.nextInt(100) >= chance) choice = (right + 1 + RND.nextInt(3)) % 4;
+            e.answer(p.id, choice);
+            return;
+        }
         if (Engine.ROLL.equals(e.phase)) {
             if (e.canFly(p)) {
                 int goal = goal(e, p, level);

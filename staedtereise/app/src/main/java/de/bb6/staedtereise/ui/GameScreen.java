@@ -45,13 +45,15 @@ public class GameScreen implements BoardView.Listener {
     private final DiceView dice;
     private final TextView turnLabel, messageView, infoView, tripTitle;
     private final Button rollBtn, flyBtn, cancelFlyBtn, revealBtn;
-    private final LinearLayout targetBox, playersBox, side, overBox, actionBox;
+    private final LinearLayout targetBox, playersBox, side, overBox, actionBox, quizBox;
     private final View turnDot;
 
     private JSONObject view;
     private boolean flyMode = false;
     private boolean reveal = false;
     private int lastCurrent = -1;
+    /** Das Quiz-Ergebnis bleibt sichtbar, bis sich wieder eine Figur bewegt. */
+    private int resSeen = -1, resAnim = -1;
 
     public GameScreen(Context c, GameSession s, Host h, boolean demo) {
         ctx = c;
@@ -158,6 +160,9 @@ public class GameScreen implements BoardView.Listener {
         btns.addView(flyRow, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(c, 6), 0, 0));
         actionBox.addView(btns, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), Ui.dp(c, 10), 0, 0, 0));
         side.addView(actionBox, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(c, 8), 0, 0));
+
+        quizBox = Ui.vbox(c);
+        side.addView(quizBox, new LinearLayout.LayoutParams(-1, -2));
 
         if (demo) {
             // Nur für automatische Tests: wählt das erste grüne Feld
@@ -326,9 +331,12 @@ public class GameScreen implements BoardView.Listener {
                     : "Warte auf " + curP.optString("name") + " …"));
         } else {
             String msg = view.optString("msg");
+            if (myTurn && "QUIZ".equals(phase)) msg += "\n\n" + curP.optString("name") + ": Bitte die Quizfrage beantworten.";
             if (myTurn && "ROLL".equals(phase)) msg += "\n\n" + curP.optString("name") + ": Bitte würfeln" + (canFly ? " oder fliegen." : ".");
             messageView.setText(msg);
         }
+
+        renderQuiz(myTurn, phase);
 
         // Eigene Reise
         JSONObject me = shownPlayer();
@@ -374,6 +382,7 @@ public class GameScreen implements BoardView.Listener {
             StringBuilder sb = new StringBuilder();
             sb.append(p.optString("name"));
             if (p.optInt("bot") > 0) sb.append(" 🤖");
+            if (p.optBoolean("skip")) sb.append("  ⏸ setzt aus");
             if (p.optInt("rank") > 0) sb.append(p.optInt("rank") == 1 ? "  🏆 Platz 1" : "  Platz " + p.optInt("rank"));
             if (!p.optBoolean("conn", true)) sb.append("  (nicht verbunden)");
             sb.append("\n").append(p.optInt("done")).append(" von ").append(p.optInt("total")).append(" Zielen · Heimat ")
@@ -395,6 +404,75 @@ public class GameScreen implements BoardView.Listener {
         // Spielende
         overBox.removeAllViews();
         if (over()) showOver(ps);
+    }
+
+    /** Quizfrage (mit 4 Antwortknöpfen) oder das Ergebnis der letzten Frage. */
+    private void renderQuiz(boolean myTurn, String phase) {
+        quizBox.removeAllViews();
+        JSONObject q = view.optJSONObject("quiz");
+        JSONObject res = view.optJSONObject("quizRes");
+        JSONObject a = view.optJSONObject("anim");
+        int animSeq = a != null ? a.optInt("seq") : 0;
+        if ("QUIZ".equals(phase) && q != null) {
+            JSONObject who = player(q.optInt("pid"));
+            LinearLayout p = Ui.panel(ctx);
+            p.setBackground(Ui.roundStroke(Ui.PANEL, Ui.dp(ctx, 10), Ui.dp(ctx, 3), Ui.GOLD));
+            p.addView(Ui.text(ctx, "❓ Quizfrage zu " + b.name(q.optInt("city"))
+                    + (who != null ? " für " + who.optString("name") : ""), 18, Ui.GOLD, true));
+            p.addView(Ui.text(ctx, q.optString("q"), 19, Ui.TEXT, true),
+                    Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 6), 0, Ui.dp(ctx, 4)));
+            JSONArray ans = q.optJSONArray("a");
+            String[] letter = {"A", "B", "C", "D"};
+            for (int i = 0; ans != null && i < ans.length(); i++) {
+                Button bt = Ui.button(ctx, letter[i] + ")  " + ans.optString(i), Ui.PANEL_LIGHT);
+                bt.setTextSize(17);
+                bt.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                bt.setAllCaps(false);
+                bt.setEnabled(myTurn);
+                final int choice = i;
+                bt.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        act("answer", "choice", choice);
+                    }
+                });
+                p.addView(bt, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 5), 0, 0));
+            }
+            p.addView(Ui.text(ctx, myTurn ? "Richtig: weiter wie gewohnt. Falsch: eine Runde aussetzen."
+                    : (who != null && who.optInt("bot") > 0 ? "🤖 Der Computer überlegt …" : "Warte auf die Antwort …"), 14, Ui.MUTED, false),
+                    Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 6), 0, 0));
+            quizBox.addView(p, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 8), 0, 0));
+            return;
+        }
+        if (res == null) return;
+        int seq = res.optInt("seq");
+        if (seq != resSeen) {
+            resSeen = seq;
+            resAnim = animSeq;
+        }
+        if (animSeq != resAnim) return; // inzwischen ist wieder jemand gefahren
+        JSONObject who = player(res.optInt("pid"));
+        int right = res.optInt("right"), chosen = res.optInt("chosen");
+        boolean ok = right == chosen;
+        LinearLayout p = Ui.panel(ctx);
+        p.setBackground(Ui.roundStroke(Ui.PANEL, Ui.dp(ctx, 10), Ui.dp(ctx, 3), ok ? Ui.GREEN : Ui.RED));
+        p.addView(Ui.text(ctx, (ok ? "✅ Richtig!" : "❌ Leider falsch!") + (who != null ? "  (" + who.optString("name") + ", " + b.name(res.optInt("city")) + ")" : ""),
+                18, ok ? Ui.GREEN : Ui.RED, true));
+        p.addView(Ui.text(ctx, res.optString("q"), 16, Ui.TEXT, false),
+                Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 4), 0, 0));
+        JSONArray ans = res.optJSONArray("a");
+        for (int i = 0; ans != null && i < ans.length(); i++) {
+            if (i != right && i != chosen) continue;
+            String mark = i == right ? "✓ " : "✗ ";
+            TextView tv = Ui.text(ctx, mark + ans.optString(i), 16, Color.WHITE, true);
+            int pad = Ui.dp(ctx, 6);
+            tv.setPadding(pad, pad, pad, pad);
+            tv.setBackground(Ui.round(i == right ? Ui.GREEN : Ui.RED, Ui.dp(ctx, 6)));
+            p.addView(tv, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 4), 0, 0));
+        }
+        if (!ok) p.addView(Ui.text(ctx, "⏸ " + (who != null ? who.optString("name") : "") + " setzt eine Runde aus.", 15, Ui.MUTED, false),
+                Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 4), 0, 0));
+        quizBox.addView(p, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, Ui.dp(ctx, 8), 0, 0));
     }
 
     private void addCards(LinearLayout box, int[] t, boolean[] ok, JSONObject me) {
