@@ -1,0 +1,324 @@
+# Fragen für „Grips & Glück“ – selbst geschrieben, Stand Dezember 2026.
+# Aufbau: Frage|richtige Antwort|falsche Antwort|falsche Antwort|falsche Antwort
+# Eine Zeile „@n“ beginnt den Themenbereich n (0 bis 5).
+
+@0
+Welcher Fluss legt die längste Strecke innerhalb Deutschlands zurück?|Rhein|Donau|Elbe|Weser
+Wie heißt der höchste Berg Deutschlands?|Zugspitze|Watzmann|Feldberg|Brocken
+Wie heißt die Hauptstadt von Australien?|Canberra|Sydney|Melbourne|Perth
+Welcher ist der größte See, der vollständig in Deutschland liegt?|Müritz|Chiemsee|Starnberger See|Steinhuder Meer
+Wie viele Bundesländer hat Deutschland?|16|14|15|18
+Welches ist das flächenmäßig größte Bundesland?|Bayern|Niedersachsen|Baden-Württemberg|Nordrhein-Westfalen
+Welches Bundesland hat die meisten Einwohner?|Nordrhein-Westfalen|Bayern|Baden-Württemberg|Niedersachsen
+Wie heißt die Hauptstadt von Kanada?|Ottawa|Toronto|Montreal|Vancouver
+Welcher ist der längste Fluss Europas?|Wolga|Donau|Rhein|Dnepr
+Welches Land hat die meisten Einwohner der Welt?|Indien|China|USA|Indonesien
+Wie heißt der höchste Berg der Erde?|Mount Everest|K2|Kangchendzönga|Mont Blanc
+Welcher ist der größte Ozean der Erde?|Pazifischer Ozean|Atlantischer Ozean|Indischer Ozean|Arktischer Ozean
+Auf welchem Kontinent liegt die Wüste Sahara?|Afrika|Asien|Australien|Südamerika
+Wie heißt die Landeshauptstadt von Sachsen?|Dresden|Leipzig|Chemnitz|Magdeburg
+Wie heißt die Landeshauptstadt von Schleswig-Holstein?|Kiel|Lübeck|Flensburg|Schwerin
+Wie heißt die Landeshauptstadt von Niedersachsen?|Hannover|Braunschweig|Oldenburg|Göttingen
+Wie heißt die Landeshauptstadt von Rheinland-Pfalz?|Mainz|Koblenz|Trier|Kaiserslautern
+Wie heißt die Landeshauptstadt von Nordrhein-Westfalen?|Düsseldorf|Köln|Bonn|Dortmund
+An wie viele Nachbarstaaten grenzt Deutschland?|9|7|8|10
+Welches ist das flächenmäßig größte Land der Erde?|Russland|Kanada|China|USA
+Welches ist der kleinste Staat der Welt?|Vatikanstadt|Monaco|San Marino|Liechtenstein
+Mit welcher Währung bezahlt man in der Schweiz?|Schweizer Franken|Euro|Schweizer Taler|Schweizer Krone
+Durch welche Hauptstadt fließt die Themse?|London|Paris|Dublin|Edinburgh
+Welches ist die größte Insel Deutschlands?|Rügen|Usedom|Sylt|Fehmarn
+In welchem Land liegt die Inka-Ruinenstadt Machu Picchu?|Peru|Bolivien|Chile|Mexiko
+Wie heißt die Hauptstadt der Türkei?|Ankara|Istanbul|Izmir|Antalya
+Welches Gebirge gilt als Grenze zwischen Europa und Asien?|Ural|Alpen|Karpaten|Himalaya
+Welcher Fluss fließt durch Kairo?|Nil|Kongo|Niger|Euphrat
+Welches Land hat ungefähr die Form eines Stiefels?|Italien|Griechenland|Spanien|Kroatien
+Wie heißt die Hauptstadt von Norwegen?|Oslo|Bergen|Stockholm|Helsinki
+Welche ist die einwohnerreichste Stadt Deutschlands?|Berlin|Hamburg|München|Köln
+Wie heißt die Meerenge zwischen Spanien und Marokko?|Straße von Gibraltar|Bosporus|Ärmelkanal|Straße von Messina
+Welcher ist der kleinste Kontinent?|Australien|Europa|Antarktika|Südamerika
+In welchem Bundesland liegt die Insel Sylt?|Schleswig-Holstein|Niedersachsen|Mecklenburg-Vorpommern|Hamburg
+Wie viele Mitgliedstaaten hat die Europäische Union (Stand 2026)?|27|25|28|30
+Wie heißt die Hauptstadt von Brasilien?|Brasília|Rio de Janeiro|São Paulo|Salvador
+Welcher Vulkan liegt direkt bei Neapel?|Vesuv|Ätna|Stromboli|Hekla
+Welcher Fluss fließt durch Wien, Budapest und Belgrad?|Donau|Moldau|Elbe|Theiß
+In welchem Land liegt die Stadt Marrakesch?|Marokko|Tunesien|Algerien|Ägypten
+Wie heißt der höchste Berg Afrikas?|Kilimandscharo|Mount Kenia|Toubkal|Ruwenzori
+An welchem Meer liegt das Wattenmeer, ein UNESCO-Weltnaturerbe?|Nordsee|Ostsee|Mittelmeer|Schwarzes Meer
+Wie heißt die Hauptstadt von Japan?|Tokio|Kyoto|Osaka|Seoul
+Welches ist das flächenmäßig größte Land Afrikas?|Algerien|DR Kongo|Nigeria|Ägypten
+Welche drei Länder werden als „Benelux“ bezeichnet?|Belgien, Niederlande, Luxemburg|Belgien, Norwegen, Lettland|Bulgarien, Niederlande, Litauen|Belgien, Neuseeland, Luxemburg
+Welche Linie teilt die Erde in Nord- und Südhalbkugel?|Äquator|Nullmeridian|Wendekreis des Krebses|Polarkreis
+Durch welchen Londoner Stadtteil verläuft der Nullmeridian?|Greenwich|Westminster|Soho|Camden
+Welches ist das längste Gebirge der Welt an Land?|Anden|Rocky Mountains|Himalaya|Ural
+Welches Land besteht aus über 17.000 Inseln?|Indonesien|Griechenland|Norwegen|Japan
+Wie heißt die Hauptstadt von Spanien?|Madrid|Barcelona|Sevilla|Valencia
+In welchem Bundesland liegt der Schwarzwald?|Baden-Württemberg|Bayern|Hessen|Thüringen
+Welches Land liegt zwischen Frankreich und Spanien in den Pyrenäen?|Andorra|Monaco|Liechtenstein|San Marino
+Wie heißt der tiefste Punkt der Weltmeere?|Marianengraben|Puerto-Rico-Graben|Tongagraben|Kurilengraben
+
+@1
+In welchem Jahr fiel die Berliner Mauer?|1989|1990|1987|1991
+An welchem Tag feiert Deutschland den Tag der Deutschen Einheit?|3. Oktober|9. November|1. Mai|17. Juni
+In welchem Jahr wurde die Bundesrepublik Deutschland gegründet?|1949|1945|1948|1955
+Wer war der erste Bundeskanzler der Bundesrepublik?|Konrad Adenauer|Ludwig Erhard|Willy Brandt|Theodor Heuss
+Wer war der erste Bundespräsident der Bundesrepublik?|Theodor Heuss|Heinrich Lübke|Konrad Adenauer|Richard von Weizsäcker
+In welchem Jahr begann der Erste Weltkrieg?|1914|1912|1916|1918
+In welchem Jahr endete der Zweite Weltkrieg in Europa?|1945|1944|1946|1939
+Wer erfand um 1450 den Buchdruck mit beweglichen Metall-Lettern in Europa?|Johannes Gutenberg|Martin Luther|Albrecht Dürer|Leonardo da Vinci
+Wer veröffentlichte 1517 die 95 Thesen?|Martin Luther|Johannes Calvin|Ulrich Zwingli|Thomas Müntzer
+In welchem Jahr erreichte Christoph Kolumbus Amerika?|1492|1498|1517|1453
+Wer war die erste Frau im Amt des Bundeskanzlers?|Angela Merkel|Annegret Kramp-Karrenbauer|Ursula von der Leyen|Hannelore Kraft
+Wer betrat als erster Mensch den Mond?|Neil Armstrong|Buzz Aldrin|Juri Gagarin|Michael Collins
+In welchem Jahr landeten zum ersten Mal Menschen auf dem Mond?|1969|1965|1972|1961
+Wer flog 1961 als erster Mensch ins Weltall?|Juri Gagarin|Neil Armstrong|Sigmund Jähn|John Glenn
+In welchem Jahr wurde der Euro als Bargeld eingeführt?|2002|1999|2000|2005
+In welchem Jahr begann die Französische Revolution?|1789|1776|1815|1848
+Wer war der erste römische Kaiser?|Augustus|Julius Caesar|Nero|Konstantin
+Wessen Grab wurde 1922 im Tal der Könige fast unberührt entdeckt?|Tutanchamun|Ramses II.|Cheops|Echnaton
+Welcher germanische Anführer besiegte im Jahr 9 n. Chr. die Römer im Teutoburger Wald?|Arminius|Vercingetorix|Alarich|Attila
+Wer wurde im Jahr 800 in Rom zum Kaiser gekrönt?|Karl der Große|Otto der Große|Friedrich Barbarossa|Ludwig der Fromme
+In welchem Jahr wurde das Deutsche Kaiserreich gegründet?|1871|1848|1866|1890
+Wer war der erste Reichskanzler des Deutschen Kaiserreichs?|Otto von Bismarck|Wilhelm II.|Friedrich Ebert|Leo von Caprivi
+In welchem Jahr wurde die DDR gegründet?|1949|1945|1953|1961
+In welchem Jahr wurde die Berliner Mauer gebaut?|1961|1949|1953|1968
+In welchem Jahr fand der Volksaufstand vom 17. Juni in der DDR statt?|1953|1956|1961|1968
+Welcher US-Präsident wurde 1963 in Dallas ermordet?|John F. Kennedy|Abraham Lincoln|Richard Nixon|Lyndon B. Johnson
+Welche römische Stadt wurde im Jahr 79 n. Chr. beim Ausbruch des Vesuvs verschüttet?|Pompeji|Rom|Karthago|Troja
+Wofür ist Nelson Mandela besonders bekannt?|Erster schwarzer Präsident Südafrikas|Erster UN-Generalsekretär aus Afrika|Gründer von Kenia|Erfinder des Apartheid-Systems
+In welchem Jahr wurde Deutschland wiedervereinigt?|1990|1989|1991|1992
+Bei welchem Ort wurde Napoleon 1815 endgültig besiegt?|Waterloo|Leipzig|Austerlitz|Jena
+In welchem Jahr sank die Titanic?|1912|1905|1921|1898
+Wie heißt die Verfassung der Bundesrepublik Deutschland?|Grundgesetz|Bundesverfassung|Reichsverfassung|Staatsvertrag
+In welcher Stadt tagte 1919 die Nationalversammlung, die der ersten deutschen Republik ihren Namen gab?|Weimar|Berlin|Frankfurt am Main|Bonn
+Seit welchem Jahr dürfen Frauen in Deutschland wählen?|1918|1949|1871|1933
+Wer war Bundeskanzler, als Deutschland 1990 wiedervereinigt wurde?|Helmut Kohl|Helmut Schmidt|Gerhard Schröder|Willy Brandt
+Welcher Bundeskanzler kniete 1970 in Warschau vor dem Ehrenmal des Ghetto-Aufstands nieder?|Willy Brandt|Helmut Schmidt|Konrad Adenauer|Kurt Georg Kiesinger
+Welche Stadt war von 1949 bis 1990 Regierungssitz der Bundesrepublik?|Bonn|Frankfurt am Main|Köln|Düsseldorf
+Welches Volk hatte seine Hauptstadt in Tenochtitlan, dem heutigen Mexiko-Stadt?|Azteken|Inka|Maya|Olmeken
+In welchem Jahr endete der Dreißigjährige Krieg?|1648|1618|1555|1713
+Wer leitete die erste Weltumsegelung, die 1522 zurückkehrte?|Ferdinand Magellan|Vasco da Gama|James Cook|Francis Drake
+In welchem Jahr wurden die Vereinten Nationen (UNO) gegründet?|1945|1919|1949|1955
+Wer wurde 2021 Nachfolger von Angela Merkel als Bundeskanzler?|Olaf Scholz|Friedrich Merz|Armin Laschet|Christian Lindner
+In welchem Jahr ereignete sich die Reaktorkatastrophe von Tschernobyl?|1986|1979|1991|2011
+In welchem Jahr ereignete sich die Reaktorkatastrophe von Fukushima?|2011|2008|2014|2004
+In welchem Jahr wurden die Römischen Verträge unterzeichnet, der Grundstein der heutigen EU?|1957|1951|1965|1973
+In welchem Jahr ist Großbritannien aus der EU ausgetreten?|2020|2016|2019|2022
+Wer schrieb zusammen mit Friedrich Engels das „Kommunistische Manifest“?|Karl Marx|Lenin|Rosa Luxemburg|Georg Hegel
+Wie hieß der letzte deutsche Kaiser?|Wilhelm II.|Friedrich III.|Wilhelm I.|Ludwig II.
+Wer hielt 1963 die berühmte Rede „I have a dream“?|Martin Luther King|Barack Obama|John F. Kennedy|Malcolm X
+Wie hieß die Königin, die von 1952 bis 2022 Großbritannien regierte?|Elisabeth II.|Victoria|Anne|Margaret
+Welches Weltwunder der Antike steht heute noch?|Die Pyramiden von Gizeh|Der Koloss von Rhodos|Der Leuchtturm von Alexandria|Die Hängenden Gärten von Babylon
+In welchem Jahr ging das letzte Atomkraftwerk in Deutschland vom Netz?|2023|2011|2020|2025
+
+@2
+Welches chemische Zeichen hat Gold?|Au|Ag|Go|Gd
+Wie viele Planeten hat unser Sonnensystem?|8|9|7|10
+Welcher ist der größte Planet unseres Sonnensystems?|Jupiter|Saturn|Neptun|Erde
+Welcher Planet ist der Sonne am nächsten?|Merkur|Venus|Mars|Erde
+Bei wie viel Grad Celsius siedet Wasser auf Meereshöhe?|100 °C|90 °C|110 °C|80 °C
+Wie viele Knochen hat ein erwachsener Mensch ungefähr?|206|156|312|108
+Welches ist das größte Organ des Menschen?|Haut|Leber|Lunge|Darm
+Wie viele Beine hat eine Spinne?|8|6|10|12
+Welches Gas nehmen Pflanzen bei der Fotosynthese aus der Luft auf?|Kohlendioxid|Sauerstoff|Stickstoff|Wasserstoff
+Welches Gas kommt in der Luft am häufigsten vor?|Stickstoff|Sauerstoff|Kohlendioxid|Argon
+Wie schnell ist Licht ungefähr?|300.000 km pro Sekunde|30.000 km pro Sekunde|3.000 km pro Sekunde|3 Millionen km pro Sekunde
+Wer entwickelte die Relativitätstheorie?|Albert Einstein|Isaac Newton|Max Planck|Stephen Hawking
+Welches ist das größte heute lebende Tier?|Blauwal|Afrikanischer Elefant|Pottwal|Walhai
+Welches ist das schnellste Landtier?|Gepard|Löwe|Gabelbock|Rennpferd
+Wie lautet die chemische Formel von Wasser?|H₂O|CO₂|O₂|H₂O₂
+In welcher Einheit misst man die elektrische Spannung?|Volt|Ampere|Watt|Ohm
+Wer meldete 1886 den „Motorwagen“ zum Patent an, der als erstes Auto gilt?|Carl Benz|Henry Ford|Rudolf Diesel|Ferdinand Porsche
+Wer baute 1941 mit der Z3 den ersten funktionsfähigen programmierbaren Computer?|Konrad Zuse|Alan Turing|Charles Babbage|John von Neumann
+Welches Unternehmen hat den KI-Chatbot ChatGPT entwickelt?|OpenAI|Google|Microsoft|Meta
+Welches Organ stellt das Hormon Insulin her?|Bauchspeicheldrüse|Leber|Milz|Niere
+Wie viele Chromosomen hat ein Mensch normalerweise in jeder Körperzelle?|46|23|44|48
+Welcher Planet wird „Roter Planet“ genannt?|Mars|Venus|Jupiter|Merkur
+Was misst ein Barometer?|Luftdruck|Temperatur|Luftfeuchtigkeit|Windgeschwindigkeit
+Welches Metall ist bei Zimmertemperatur flüssig?|Quecksilber|Blei|Zinn|Aluminium
+Welchen pH-Wert hat reines Wasser?|7|0|14|1
+In welcher Einheit misst man die Frequenz?|Hertz|Joule|Newton|Pascal
+Wie lange braucht das Sonnenlicht ungefähr bis zur Erde?|etwa 8 Minuten|etwa 8 Sekunden|etwa 8 Stunden|etwa 1 Sekunde
+Welches Vitamin bildet der Körper mit Hilfe von Sonnenlicht?|Vitamin D|Vitamin C|Vitamin A|Vitamin B12
+Wie nennt man die Verwandlung einer Raupe in einen Schmetterling?|Metamorphose|Mutation|Fotosynthese|Zellteilung
+Welches Säugetier legt Eier?|Schnabeltier|Känguru|Delfin|Fledermaus
+Welches ist das härteste natürliche Material?|Diamant|Granit|Stahl|Quarz
+Welcher Farbstoff macht Pflanzenblätter grün?|Chlorophyll|Karotin|Melanin|Hämoglobin
+Was ist die kleinste lebende Einheit aller Lebewesen?|Zelle|Atom|Molekül|Organ
+Wie heißt die Galaxie, in der unser Sonnensystem liegt?|Milchstraße|Andromeda|Große Magellansche Wolke|Sombrero-Galaxie
+Für welches chemische Element steht das Zeichen Fe?|Eisen|Fluor|Blei|Phosphor
+Welches Gas entsteht beim Verbrennen von Kohle, Öl und Gas und heizt das Klima auf?|Kohlendioxid|Helium|Argon|Neon
+Wer erhielt 1876 in den USA das Patent für das Telefon?|Alexander Graham Bell|Thomas Edison|Guglielmo Marconi|Nikola Tesla
+Wie viele Bit hat ein Byte?|8|4|16|10
+Was ist schwerer: ein Kilogramm Federn oder ein Kilogramm Eisen?|Beide sind gleich schwer|Das Eisen|Die Federn|Kommt auf die Temperatur an
+Welcher deutsche Physiker entdeckte 1895 die nach ihm benannten Strahlen?|Wilhelm Conrad Röntgen|Max Planck|Heinrich Hertz|Otto Hahn
+Wer entdeckte 1928 das Penicillin?|Alexander Fleming|Robert Koch|Louis Pasteur|Paul Ehrlich
+Was gibt ein Lichtjahr an?|Eine Entfernung|Eine Zeitdauer|Eine Helligkeit|Eine Geschwindigkeit
+Welcher Planet hat die auffälligsten Ringe?|Saturn|Mars|Venus|Merkur
+Zu welcher Tierklasse gehören Delfine?|Säugetiere|Fische|Amphibien|Reptilien
+Wie nennt man ein junges Pferd?|Fohlen|Kalb|Lamm|Ferkel
+Wie viele Zähne hat ein Erwachsener mit Weisheitszähnen?|32|28|30|36
+Wofür steht die Abkürzung „KI“?|Künstliche Intelligenz|Kombinierte Information|Kabellose Infrarottechnik|Kontrollierte Isolation
+Wie nennt man Strom aus Sonnenlicht, das direkt in Solarzellen umgewandelt wird?|Photovoltaik|Geothermie|Windkraft|Wasserkraft
+Welches Organ reinigt das Blut und bildet Urin?|Niere|Leber|Lunge|Magen
+Wie viele Herzschläge hat ein gesunder Erwachsener in Ruhe etwa pro Minute?|60 bis 80|20 bis 30|120 bis 150|200 bis 220
+Welches Tier kann seine Hautfarbe besonders schnell wechseln?|Chamäleon|Igel|Schildkröte|Frosch
+Wie heißt der natürliche Satellit der Erde?|Mond|Sonne|Venus|Phobos
+
+@3
+Wer schrieb das Drama „Faust“?|Johann Wolfgang von Goethe|Friedrich Schiller|Gotthold Ephraim Lessing|Heinrich Heine
+Wer malte die „Mona Lisa“?|Leonardo da Vinci|Michelangelo|Raffael|Sandro Botticelli
+Wer komponierte die 9. Sinfonie mit der „Ode an die Freude“?|Ludwig van Beethoven|Wolfgang Amadeus Mozart|Johann Sebastian Bach|Johannes Brahms
+In welcher Stadt wurde Wolfgang Amadeus Mozart geboren?|Salzburg|Wien|Linz|Prag
+Wer schrieb das Drama „Die Räuber“?|Friedrich Schiller|Johann Wolfgang von Goethe|Georg Büchner|Heinrich von Kleist
+Wer schrieb die Harry-Potter-Bücher?|J. K. Rowling|Cornelia Funke|Suzanne Collins|Stephenie Meyer
+Wer malte das Bild „Die Sternennacht“?|Vincent van Gogh|Claude Monet|Paul Gauguin|Edvard Munch
+Wer malte das berühmte Bild „Der Schrei“?|Edvard Munch|Vincent van Gogh|Egon Schiele|Ernst Ludwig Kirchner
+Wer schrieb „Romeo und Julia“?|William Shakespeare|Charles Dickens|Oscar Wilde|Molière
+Wie hießen die Brüder Grimm mit Vornamen?|Jacob und Wilhelm|Jacob und Friedrich|Wilhelm und Heinrich|Karl und Wilhelm
+Welches Instrument hat normalerweise 88 Tasten?|Klavier|Akkordeon|Mundharmonika|Xylophon
+Wie viele Saiten hat eine normale Gitarre?|6|4|5|8
+Wer malte die Decke der Sixtinischen Kapelle in Rom aus?|Michelangelo|Leonardo da Vinci|Raffael|Tizian
+Wer schrieb „Der kleine Prinz“?|Antoine de Saint-Exupéry|Jules Verne|Victor Hugo|Albert Camus
+Aus welchem Land stammte der Maler Pablo Picasso?|Spanien|Frankreich|Italien|Portugal
+Wer schrieb die Erzählung „Die Verwandlung“ über Gregor Samsa?|Franz Kafka|Thomas Mann|Hermann Hesse|Stefan Zweig
+Wer schrieb den Roman „Buddenbrooks“?|Thomas Mann|Heinrich Mann|Günter Grass|Theodor Fontane
+Welche Band sang „Yesterday“?|The Beatles|The Rolling Stones|Queen|ABBA
+Welche Band sang „Bohemian Rhapsody“?|Queen|The Beatles|Pink Floyd|Led Zeppelin
+Aus welchem Land stammt die Popgruppe ABBA?|Schweden|Norwegen|Dänemark|Finnland
+Wer komponierte die Oper „Die Zauberflöte“?|Wolfgang Amadeus Mozart|Giuseppe Verdi|Richard Wagner|Joseph Haydn
+In welcher Stadt finden jedes Jahr die Richard-Wagner-Festspiele statt?|Bayreuth|Salzburg|Weimar|Dresden
+Wer schrieb „Emil und die Detektive“?|Erich Kästner|Michael Ende|Otfried Preußler|Astrid Lindgren
+Wer schrieb „Die unendliche Geschichte“?|Michael Ende|Erich Kästner|Cornelia Funke|Otfried Preußler
+Wer erfand die Figur Pippi Langstrumpf?|Astrid Lindgren|Selma Lagerlöf|Enid Blyton|Tove Jansson
+Wer malte „Das Mädchen mit dem Perlenohrring“?|Jan Vermeer|Rembrandt|Peter Paul Rubens|Frans Hals
+Aus welchem Land stammte die Malerin Frida Kahlo?|Mexiko|Spanien|Argentinien|Kuba
+In welchem Museum hängt die „Mona Lisa“?|Louvre in Paris|Prado in Madrid|Uffizien in Florenz|British Museum in London
+Wer schrieb „Der Herr der Ringe“?|J. R. R. Tolkien|C. S. Lewis|George R. R. Martin|Terry Pratchett
+Wie viele Musiker spielen in einem Quartett?|4|3|5|8
+In welcher Stadt wurde 1919 die Kunstschule Bauhaus gegründet?|Weimar|Dessau|Berlin|München
+Wer schrieb das Drama „Nathan der Weise“?|Gotthold Ephraim Lessing|Friedrich Schiller|Johann Wolfgang von Goethe|Bertolt Brecht
+Welche Sängerin war 2023 und 2024 mit der „Eras Tour“ unterwegs?|Taylor Swift|Beyoncé|Adele|Lady Gaga
+Wer erhielt 2026 den Nobelpreis für Literatur?|Anne Carson|Haruki Murakami|Margaret Atwood|Salman Rushdie
+Wer erhielt 2025 den Nobelpreis für Literatur?|László Krasznahorkai|Han Kang|Jon Fosse|Annie Ernaux
+Welcher deutsche Schriftsteller erhielt 1999 den Nobelpreis für Literatur?|Günter Grass|Heinrich Böll|Siegfried Lenz|Martin Walser
+In welcher Stadt steht die Elbphilharmonie?|Hamburg|Dresden|Magdeburg|Berlin
+Zu welcher Kunstrichtung gehört der Maler Claude Monet?|Impressionismus|Kubismus|Expressionismus|Surrealismus
+Wer malte das goldene Gemälde „Der Kuss“?|Gustav Klimt|Egon Schiele|Franz Marc|Paul Klee
+Zu welcher Kunstrichtung gehört Salvador Dalí mit seinen zerfließenden Uhren?|Surrealismus|Impressionismus|Barock|Pop-Art
+Wer sang 2013 den Hit „Atemlos durch die Nacht“?|Helene Fischer|Andrea Berg|Vanessa Mai|Beatrice Egli
+Mit welchem Lied gewann Lena 2010 den Eurovision Song Contest?|Satellite|Taken by a Stranger|Ein bisschen Frieden|Wasted Love
+Wie heißt der Hauptpreis der Berlinale?|Goldener Bär|Goldene Palme|Goldener Löwe|Goldene Kamera
+Wer schrieb und zeichnete „Max und Moritz“?|Wilhelm Busch|Heinrich Hoffmann|Erich Kästner|Carl Spitzweg
+Zu welcher Instrumentengruppe gehört die Querflöte?|Holzblasinstrumente|Blechblasinstrumente|Streichinstrumente|Schlaginstrumente
+Wie viele Sinfonien hat Ludwig van Beethoven vollendet?|9|7|12|41
+Wer komponierte „Die vier Jahreszeiten“?|Antonio Vivaldi|Johann Sebastian Bach|Georg Friedrich Händel|Joseph Haydn
+Wie heißt der berühmteste Filmpreis der USA mit einer goldenen Statue?|Oscar|Emmy|Grammy|Golden Globe
+Wer schrieb die Geschichte vom „Räuber Hotzenplotz“?|Otfried Preußler|Michael Ende|Paul Maar|Janosch
+Wer malte das Wandbild „Das letzte Abendmahl“ in Mailand?|Leonardo da Vinci|Michelangelo|Caravaggio|Giotto
+Welches Märchen der Brüder Grimm handelt von einem Lebkuchenhaus?|Hänsel und Gretel|Rotkäppchen|Frau Holle|Rumpelstilzchen
+Wer schrieb das Buch „Momo“ über die grauen Herren und die gestohlene Zeit?|Michael Ende|Cornelia Funke|Erich Kästner|James Krüss
+
+@4
+Wie viele Spieler einer Fußballmannschaft stehen gleichzeitig auf dem Feld?|11|10|12|9
+Welches Land wurde 2026 Fußball-Weltmeister der Männer?|Spanien|Argentinien|Frankreich|Deutschland
+In welchen Ländern fand die Fußball-WM 2026 statt?|USA, Kanada und Mexiko|Saudi-Arabien|Marokko, Spanien und Portugal|Brasilien und Argentinien
+Gegen welches Land gewann Spanien das WM-Finale 2026?|Argentinien|Frankreich|England|Brasilien
+Wie viele Mannschaften nahmen an der Fußball-WM 2026 teil?|48|32|40|64
+Wie oft wurde die deutsche Männer-Nationalmannschaft Fußball-Weltmeister?|4|3|5|2
+Welcher Verein wurde 2026 Deutscher Fußballmeister der Männer?|FC Bayern München|Borussia Dortmund|Bayer 04 Leverkusen|VfB Stuttgart
+Welcher Verein gewann 2026 die Champions League der Männer?|Paris Saint-Germain|FC Arsenal|Real Madrid|FC Bayern München
+Wo fanden die Olympischen Winterspiele 2026 statt?|Mailand und Cortina d’Ampezzo (Italien)|Garmisch-Partenkirchen (Deutschland)|Innsbruck (Österreich)|Salt Lake City (USA)
+In welcher Stadt finden die Olympischen Sommerspiele 2028 statt?|Los Angeles|Brisbane|Paris|Rom
+Welche Stadt richtete die Olympischen Sommerspiele 2024 aus?|Paris|Tokio|London|Los Angeles
+In welcher Stadt finden die Olympischen Sommerspiele 2032 statt?|Brisbane|Madrid|Doha|Neu-Delhi
+Wer wurde 2026 Formel-1-Weltmeister?|Kimi Antonelli|Max Verstappen|Lando Norris|George Russell
+Wer wurde 2025 Formel-1-Weltmeister?|Lando Norris|Max Verstappen|Oscar Piastri|Charles Leclerc
+Wie lang ist ein Marathonlauf?|42,195 km|40 km|42 km|45,5 km
+Wie viele Ringe hat das olympische Symbol?|5|4|6|7
+Wie viele Spieler einer Basketballmannschaft stehen gleichzeitig auf dem Feld?|5|6|7|4
+In welcher Sportart wird das Turnier in Wimbledon ausgetragen?|Tennis|Golf|Pferderennen|Rudern
+Wie viele Spieler einer Handballmannschaft stehen gleichzeitig auf dem Feld (mit Torwart)?|7|6|8|11
+Wie viele Felder hat ein Schachbrett?|64|81|100|49
+Welche Schachfigur zieht nur diagonal?|Läufer|Turm|Springer|Dame
+Wie viele Augen hat ein normaler Spielwürfel insgesamt?|21|18|24|36
+Mit wie vielen Karten wird Skat gespielt?|32|52|36|24
+In welcher Sportart gibt es „Strikes“ und „Spares“?|Bowling|Golf|Curling|Tischtennis
+Welches Land ist mit 5 Titeln Rekord-Weltmeister im Männerfußball?|Brasilien|Deutschland|Italien|Argentinien
+Wer gewann die Fußball-Europameisterschaft 2024 in Deutschland?|Spanien|England|Frankreich|Deutschland
+Wer gewann die Fußball-Europameisterschaft der Frauen 2025 in der Schweiz?|England|Spanien|Deutschland|Frankreich
+Welche Farbe hat das Trikot des Führenden bei der Tour de France?|Gelb|Grün|Rosa|Weiß mit roten Punkten
+Welche zwei Sportarten werden im Biathlon kombiniert?|Skilanglauf und Schießen|Skispringen und Langlauf|Eisschnelllauf und Schießen|Abfahrt und Slalom
+Wie lange dauert ein Fußballspiel ohne Nachspielzeit?|90 Minuten|80 Minuten|100 Minuten|60 Minuten
+In welcher Höhe hängt ein Basketballkorb?|3,05 m|2,75 m|3,50 m|2,50 m
+Welches Land richtet die Handball-WM der Männer 2027 aus?|Deutschland|Dänemark|Frankreich|Spanien
+Wie heißt das Endspiel der amerikanischen Football-Liga NFL?|Super Bowl|World Series|Final Four|Stanley Cup
+Bei welcher Sportart spielt man mit Schläger und Puck auf dem Eis?|Eishockey|Curling|Bandy|Eisschnelllauf
+In welcher Sportart ist der Hamburger Alexander Zverev ein Weltstar?|Tennis|Golf|Tischtennis|Boxen
+In welchem Spiel gibt es die Begriffe „Rochade“ und „Patt“?|Schach|Dame|Mühle|Backgammon
+Wie viele Pins stehen beim Bowling am Ende der Bahn?|10|9|12|8
+Welche Schlägersportart im Glaskäfig, eine Mischung aus Tennis und Squash, boomt seit einigen Jahren in Deutschland?|Padel|Badminton|Speedminton|Squash
+Mit welchem Schwimmstil beginnt das Lagenschwimmen im Einzel?|Schmetterling|Rücken|Brust|Freistil
+Wie nennt man beim Golf ein Loch, das mit einem Schlag weniger als vorgesehen gespielt wird?|Birdie|Eagle|Bogey|Albatros
+Wie viele Spieler einer Volleyballmannschaft stehen gleichzeitig auf dem Feld?|6|5|7|8
+Wie viele Spielfiguren hat jeder Spieler bei „Mensch ärgere Dich nicht“?|4|3|5|6
+Wie viele Vereine spielen in der 1. Fußball-Bundesliga?|18|16|20|22
+Was ist beim Darts die höchste Punktzahl mit drei Pfeilen?|180|150|170|200
+Welche Flagge zeigt bei der Formel 1 das Ende des Rennens an?|Schwarz-weiß karierte Flagge|Rote Flagge|Gelbe Flagge|Blaue Flagge
+Wer hält den Weltrekord über 100 Meter der Männer (9,58 Sekunden)?|Usain Bolt|Carl Lewis|Tyson Gay|Noah Lyles
+Welche Zahlen trägt man in ein klassisches Sudoku ein?|1 bis 9|0 bis 9|1 bis 10|1 bis 12
+Gegen welchen Verein gewann der FC Bayern das DFB-Pokalfinale 2026?|VfB Stuttgart|Borussia Dortmund|Eintracht Frankfurt|Arminia Bielefeld
+Welches Land stand bei den Winterspielen 2026 an der Spitze des Medaillenspiegels?|Norwegen|USA|Deutschland|Italien
+Wie viele Punkte bekommt man beim American Football für einen Touchdown?|6|3|7|2
+Wie oft hat Tadej Pogačar die Tour de France bis einschließlich 2025 gewonnen?|4|2|3|5
+
+@5
+Wer ist seit Mai 2025 Bundeskanzler?|Friedrich Merz|Olaf Scholz|Markus Söder|Lars Klingbeil
+Wer ist im Jahr 2026 Bundespräsident?|Frank-Walter Steinmeier|Joachim Gauck|Friedrich Merz|Wolfgang Schäuble
+Welche Parteien bilden seit 2025 die Bundesregierung?|CDU/CSU und SPD|CDU/CSU und Grüne|SPD, Grüne und FDP|CDU/CSU und FDP
+Wer ist seit 2025 Vizekanzler und Bundesfinanzminister?|Lars Klingbeil|Robert Habeck|Christian Lindner|Boris Pistorius
+Wer ist seit 2025 Präsidentin des Bundestages?|Julia Klöckner|Bärbel Bas|Claudia Roth|Saskia Esken
+Wie viele Abgeordnete hat der Bundestag seit der Wahl 2025?|630|598|736|709
+Welchen Namen wählte der Papst, der im Mai 2025 gewählt wurde?|Leo XIV.|Franziskus II.|Johannes Paul III.|Benedikt XVII.
+Aus welchem Land stammt Papst Leo XIV.?|USA|Italien|Argentinien|Polen
+Wer ist 2026 Präsident der USA?|Donald Trump|Joe Biden|Kamala Harris|Barack Obama
+Wer ist Präsidentin der EU-Kommission?|Ursula von der Leyen|Christine Lagarde|Roberta Metsola|Annalena Baerbock
+Wie hoch ist der gesetzliche Mindestlohn in Deutschland seit 1. Januar 2026?|13,90 € pro Stunde|12,82 € pro Stunde|12,41 € pro Stunde|15,00 € pro Stunde
+Was kostet das Deutschlandticket im Jahr 2026 pro Monat?|63 €|49 €|58 €|69 €
+Welches Land hat am 1. Januar 2026 den Euro eingeführt?|Bulgarien|Rumänien|Polen|Tschechien
+Wie viele Länder zahlen seit 2026 mit dem Euro?|21|20|19|27
+In welcher Stadt fand der Eurovision Song Contest 2026 statt?|Wien|Basel|Malmö|Liverpool
+Welches Land gewann den Eurovision Song Contest 2026?|Bulgarien|Israel|Finnland|Österreich
+Welches Land gewann den Eurovision Song Contest 2025 mit „Wasted Love“?|Österreich|Schweiz|Schweden|Israel
+Wer erhielt 2026 den Friedensnobelpreis?|Navanethem „Navi“ Pillay|Greta Thunberg|Wolodymyr Selenskyj|Volker Türk
+Wer erhielt 2025 den Friedensnobelpreis?|María Corina Machado|Donald Trump|Nihon Hidankyo|Narges Mohammadi
+Wie viel Mehrwertsteuer gilt seit 1. Januar 2026 auf Speisen im Restaurant?|7 %|19 %|10 %|16 %
+Wie viel Kindergeld gibt es 2026 pro Kind und Monat?|259 €|250 €|255 €|300 €
+Bis zu welchem Betrag dürfen Rentner mit der „Aktivrente“ seit 2026 steuerfrei hinzuverdienen?|2.000 € im Monat|520 € im Monat|1.000 € im Monat|3.000 € im Monat
+Was bekommen seit Januar 2026 alle 18-Jährigen wegen des neuen Wehrdienstes zugeschickt?|Einen Fragebogen|Einen Einberufungsbescheid|Eine Uniform|Einen Waffenschein
+Bis zu welchem Jahr will Deutschland laut Gesetz klimaneutral sein?|2045|2030|2050|2060
+Wie viele Menschen leben ungefähr in Deutschland?|rund 83 Millionen|rund 75 Millionen|rund 90 Millionen|rund 100 Millionen
+Wie viele Menschen leben ungefähr auf der Erde?|über 8 Milliarden|rund 6 Milliarden|rund 7 Milliarden|über 10 Milliarden
+Wie heißt das EU-Gesetz, das Regeln für Künstliche Intelligenz festlegt?|AI Act (KI-Verordnung)|Datenschutz-Grundverordnung|Digital Markets Act|Chips Act
+Welche Partei wurde bei der Bundestagswahl 2025 zweitstärkste Kraft?|AfD|SPD|Grüne|Die Linke
+In welchem Monat fand die vorgezogene Bundestagswahl 2025 statt?|Februar|März|September|Januar
+Wer ist seit Oktober 2024 Generalsekretär der NATO?|Mark Rutte|Jens Stoltenberg|Ursula von der Leyen|Olaf Scholz
+Wie viel Prozent ihrer Wirtschaftsleistung sollen NATO-Staaten laut Gipfel von 2025 bis 2035 für Verteidigung und Sicherheit ausgeben?|5 %|2 %|3 %|10 %
+Wer ist seit 2022 König des Vereinigten Königreichs?|Charles III.|William V.|George VII.|Edward IX.
+Wer ist im Jahr 2026 Präsident Frankreichs?|Emmanuel Macron|Marine Le Pen|François Hollande|Gabriel Attal
+Welches Land trat 2024 als 32. Mitglied der NATO bei?|Schweden|Finnland|Österreich|Schweiz
+Wer ist seit 2025 Bundesaußenminister?|Johann Wadephul|Annalena Baerbock|Heiko Maas|Cem Özdemir
+Wer ist Bundesverteidigungsminister (Stand 2026)?|Boris Pistorius|Christine Lambrecht|Ursula von der Leyen|Johann Wadephul
+Wie bekommt man in Deutschland seit 2024 verschreibungspflichtige Medikamente in der Regel verordnet?|Als E-Rezept|Als Papier-Rezept mit Stempel|Per Fax an die Apotheke|Gar nicht mehr über den Arzt
+Wofür steht die Abkürzung „ePA“, die seit 2025 für gesetzlich Versicherte angelegt wird?|Elektronische Patientenakte|Elektronischer Personalausweis|Europäischer Pflegeausweis|Energiepass
+Wie groß ist das 2025 beschlossene Sondervermögen für Infrastruktur und Klimaschutz?|500 Milliarden Euro|100 Milliarden Euro|50 Milliarden Euro|1 Billion Euro
+Was war bei der Wahl von Friedrich Merz zum Bundeskanzler im Mai 2025 eine Premiere?|Er wurde erst im zweiten Wahlgang gewählt|Er wurde vom Volk direkt gewählt|Er war der älteste Kanzler aller Zeiten|Er wurde ohne Gegenstimme gewählt
+Welche deutsche Stadt war 2025 Kulturhauptstadt Europas?|Chemnitz|Leipzig|Magdeburg|Görlitz
+Wer ist Ministerpräsident von Bayern (Stand 2026)?|Markus Söder|Hubert Aiwanger|Horst Seehofer|Ilse Aigner
+Wer ist Präsidentin der Europäischen Zentralbank (Stand 2026)?|Christine Lagarde|Isabel Schnabel|Ursula von der Leyen|Mario Draghi
+Wie heißt der Nachfolger des Bürgergelds, der ab Juli 2026 gelten soll?|Grundsicherung|Hartz V|Basisgeld|Sozialhilfe plus
+Wer ist UN-Generalsekretär (Stand 2026)?|António Guterres|Ban Ki-moon|Kofi Annan|Annalena Baerbock
+Welche deutsche Politikerin wurde 2025 Präsidentin der UN-Generalversammlung?|Annalena Baerbock|Svenja Schulze|Claudia Roth|Ursula von der Leyen
+Welche Mehrheit braucht eine Änderung des Grundgesetzes im Bundestag und im Bundesrat?|Zwei Drittel|Einfache Mehrheit|Drei Viertel|Einstimmigkeit
+Wie heißt die Abkürzung für das Bundesamt, das vor Gefahren im Internet warnt?|BSI|BKA|BND|BaFin
+Ab welchem Alter darf man bei der Bundestagswahl wählen?|18 Jahre|16 Jahre|17 Jahre|21 Jahre
+Wie lange dauert eine Wahlperiode des Bundestages regulär?|4 Jahre|5 Jahre|3 Jahre|6 Jahre
