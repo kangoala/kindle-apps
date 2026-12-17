@@ -11,29 +11,31 @@ android {
         minSdk 21
         //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
         targetSdk 25
-        versionCode 3
-        versionName '1.2'
+        versionCode 4
+        versionName '1.3'
     }
 
+    // Signatur: Schlüsseldatei verschlüsselt im Repo, Passwort NUR im GitHub-Secret
+    // SAMMLUNG_SIGNING_PASSWORD (gleiches Secret wie die Spielesammlung).
+    def signPw = System.getenv('SAMMLUNG_SIGNING_PASSWORD')
     signingConfigs {
-        // Fester Schlüssel, damit spätere Versionen einfach drüberinstalliert werden können.
-        shared {
-            storeFile file('grips.keystore')
-            storePassword 'gripsglueck'
-            keyAlias 'grips'
-            keyPassword 'gripsglueck'
-            enableV1Signing true
-            enableV2Signing true
+        if (signPw) {
+            shared {
+                storeFile file('grips-signatur.p12')
+                storeType 'pkcs12'
+                storePassword signPw
+                keyAlias 'grips'
+                keyPassword signPw
+                enableV1Signing true
+                enableV2Signing true
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.shared
-        }
-        debug {
-            signingConfig signingConfigs.shared
+            if (signPw) signingConfig signingConfigs.shared
         }
     }
 

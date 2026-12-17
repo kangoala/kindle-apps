@@ -516,6 +516,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         int pad = Ui.dp(this, 24);
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "Spielregeln", 30, Ui.GOLD, true));
+        box.addView(AppUpdate.button(this));
         StringBuilder cats = new StringBuilder();
         for (int c = 0; c < Questions.CATS; c++) {
             cats.append(Game.CAT_ICON[c]).append(" ").append(Game.CAT_NAME[c])
