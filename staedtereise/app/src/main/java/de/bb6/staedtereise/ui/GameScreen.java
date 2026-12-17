@@ -65,6 +65,7 @@ public class GameScreen implements BoardView.Listener {
         // ---- Karte mit Zoom-Knöpfen
         FrameLayout mapFrame = new FrameLayout(c);
         board = new BoardView(c);
+        board.setRelief(c.getSharedPreferences("staedtereise", Context.MODE_PRIVATE).getBoolean("relief", true));
         board.setListener(this);
         mapFrame.addView(board, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout zoomBar = Ui.vbox(c);
@@ -490,7 +491,8 @@ public class GameScreen implements BoardView.Listener {
 
     private void showMenu() {
         final boolean isHost = session.isHost;
-        final String[] items = {"Spielregeln", "Spielverlauf", isHost ? "Spiel jetzt beenden (Wertung)" : "Spiel verlassen", "Zum Startbildschirm"};
+        final String[] items = {"Spielregeln", "Spielverlauf", isHost ? "Spiel jetzt beenden (Wertung)" : "Spiel verlassen", "Zum Startbildschirm",
+                board.relief() ? "Kartenbild: schlicht (ohne Höhen)" : "Kartenbild: mit Höhen (Relief)"};
         new AlertDialog.Builder(ctx).setTitle("Menü").setItems(items, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface d, int which) {
@@ -499,6 +501,10 @@ public class GameScreen implements BoardView.Listener {
                 else if (which == 2) {
                     if (isHost) confirmEnd();
                     else confirmLeave();
+                } else if (which == 4) {
+                    boolean on = !board.relief();
+                    board.setRelief(on);
+                    ctx.getSharedPreferences("staedtereise", Context.MODE_PRIVATE).edit().putBoolean("relief", on).apply();
                 } else confirmLeave();
             }
         }).setNegativeButton("Schließen", null).show();

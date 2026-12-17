@@ -20,6 +20,8 @@ Die APK baut GitHub Actions (`.github/workflows/staedtereise.yml`), danach Logik
 und Emulator-Test (Android 7.1) mit Test-Mitspieler über das Netzwerk (`tools/JoinBot.java`).
 Download: Release `staedtereise-latest`, Bildschirmfotos: Release `staedtereise-screens`.
 
+Das Höhen-Hintergrundbild (`res/drawable-nodpi/relief.jpg`) erzeugt `python3 tools/gen_relief.py <datei.jpg>` aus freien Höhendaten (Terrarium-Kacheln, AWS Open Data); braucht numpy und Pillow.
+
 Die Karte wird mit `python3 tools/gen_map.py app/src/main/java/de/bb6/staedtereise/game/MapData.java vorschau.png` erzeugt (braucht Pillow).
 
 Aufbau des Codes:

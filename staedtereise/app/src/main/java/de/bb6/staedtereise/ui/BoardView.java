@@ -1,11 +1,14 @@
 package de.bb6.staedtereise.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -15,6 +18,7 @@ import android.view.View;
 import java.util.HashSet;
 import java.util.Set;
 
+import de.bb6.staedtereise.R;
 import de.bb6.staedtereise.game.Board;
 
 /** Die Deutschlandkarte mit Strecken, Städten und Figuren. Mit zwei Fingern zoomen, mit einem verschieben. */
@@ -134,6 +138,38 @@ public class BoardView extends View {
             }
         });
         setContentDescription("Spielkarte");
+    }
+
+    // Hintergrund mit Höhenstufen (Relief)
+    private static Bitmap reliefBmp;
+    private static boolean reliefFailed;
+    private boolean relief = true;
+    private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final RectF mapRect = new RectF();
+
+    public void setRelief(boolean on) {
+        relief = on;
+        invalidate();
+    }
+
+    public boolean relief() {
+        return relief;
+    }
+
+    private Bitmap reliefBitmap() {
+        if (reliefBmp == null && !reliefFailed) {
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inPreferredConfig = Bitmap.Config.RGB_565;
+                o.inScaled = false;
+                reliefBmp = BitmapFactory.decodeResource(getResources(), R.drawable.relief, o);
+            } catch (Throwable t) {
+                reliefBmp = null;
+            }
+            if (reliefBmp == null) reliefFailed = true;
+        }
+        mapRect.set(0, 0, b.width, b.height);
+        return reliefBmp;
     }
 
     public void setListener(Listener l) {
@@ -303,15 +339,33 @@ public class BoardView extends View {
         m.postTranslate(ox, oy);
         c.concat(m);
         fill.setStyle(Paint.Style.FILL);
-        fill.setColor(LAND);
-        c.drawPath(land, fill);
-        stroke.setColor(Color.parseColor("#7C7C70"));
-        stroke.setStrokeWidth(1.6f * u / mapScale);
-        c.drawPath(land, stroke);
+        Bitmap bg = relief ? reliefBitmap() : null;
+        if (bg != null) {
+            c.drawBitmap(bg, null, mapRect, bmpPaint);
+            stroke.setColor(Color.argb(200, 255, 255, 255));
+            stroke.setStrokeWidth(5f * u / mapScale);
+            c.drawPath(land, stroke);
+            stroke.setColor(Color.parseColor("#5A5048"));
+            stroke.setStrokeWidth(1.8f * u / mapScale);
+            c.drawPath(land, stroke);
+        } else {
+            fill.setColor(LAND);
+            c.drawPath(land, fill);
+            stroke.setColor(Color.parseColor("#7C7C70"));
+            stroke.setStrokeWidth(1.6f * u / mapScale);
+            c.drawPath(land, stroke);
+        }
         stroke.setColor(RIVER);
         stroke.setStrokeWidth(3.2f * u / mapScale);
         for (Path r : rivers) c.drawPath(r, stroke);
-        stroke.setColor(ROAD);
+        if (bg != null) {
+            stroke.setColor(Color.argb(150, 255, 250, 235));
+            stroke.setStrokeWidth(5.6f * u / mapScale);
+            c.drawPath(roads, stroke);
+            stroke.setColor(Color.parseColor("#4A3A28"));
+        } else {
+            stroke.setColor(ROAD);
+        }
         stroke.setStrokeWidth(3.4f * u / mapScale);
         c.drawPath(roads, stroke);
         c.restore();
