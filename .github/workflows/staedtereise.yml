@@ -76,7 +76,7 @@ jobs:
         run: gh release download staedtereise-latest --repo "$GITHUB_REPOSITORY" -p Staedtereise.apk
       - name: Spiellogik testen und Test-Mitspieler bauen
         run: |
-          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          curl -fsSL --retry 5 --retry-all-errors -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           mkdir sim
           javac -d sim -cp json.jar staedtereise/app/src/main/java/de/bb6/staedtereise/game/*.java staedtereise/tools/SimTest.java
           java -cp sim:json.jar SimTest 400
