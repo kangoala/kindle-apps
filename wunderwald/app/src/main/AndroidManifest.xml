@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Update selbst installieren („Nach Update suchen“) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -24,5 +26,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Gibt die heruntergeladene Update-Datei an den Installer weiter -->
+        <provider
+            android:name=".AppUpdate$Provider"
+            android:authorities="de.bb6.wunderwald.update"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

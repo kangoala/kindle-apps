@@ -586,6 +586,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         int pad = Ui.dp(this, 24);
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "Spielregeln", 30, Ui.GOLD, true));
+        box.addView(AppUpdate.button(this));
         String[][] parts = {
                 {"Ziel", "Unter den 15 Bäumen im Wunderwald liegen verdeckt 15 Schätze. Alle starten im Dorf. Eine Karte zeigt, welcher Schatz gerade gesucht wird. Wer im Schloss den richtigen Baum aufdeckt, bekommt die Karte. Wer zuerst die eingestellte Zahl an Karten hat, gewinnt."},
                 {"Würfeln und Ziehen", "Wer dran ist, würfelt mit zwei Würfeln. Dann darf die Figur so viele Felder gehen, wie EIN Würfel zeigt – oder wie BEIDE zusammen zeigen. Die erreichbaren Felder leuchten golden; tippe einfach auf eines. In einem Zug darf man kein Feld zweimal betreten, man darf aber über andere Figuren hinweggehen. Über den Bergpfad und die Brücken zur Insel geht es wie auf jedem anderen Weg."},
