@@ -868,6 +868,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         screen = "rules";
         LinearLayout c = Ui.vbox(this);
         c.addView(Ui.text(this, "Spielregeln", 28, Ui.GOLD, true));
+        c.addView(AppUpdate.button(this));
         c.addView(Ui.spacer(this, 8));
         LinearLayout p = Ui.panel(this);
         p.addView(Ui.text(this, Rules.TEXT, 17, Ui.TEXT, false));
