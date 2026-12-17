@@ -505,6 +505,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Sessio
         int pad = Ui.dp(this, 24);
         box.setPadding(pad, pad, pad, pad);
         box.addView(Ui.text(this, "Spielregeln", 30, Ui.GOLD, true));
+        box.addView(AppUpdate.button(this));
         String[][] parts = {
                 {"Ziel", "Im Irrgarten liegen 24 Schätze. Jeder bekommt geheime Schatzkarten. Wer zuerst alle eigenen Schätze eingesammelt hat und wieder in seiner Startecke steht, gewinnt."},
                 {"1. Platte einschieben", "Eine Platte liegt immer übrig (rechts neben dem Brett). Tippe sie an oder drücke „Drehen“, bis die Gänge passen. Dann tippe auf einen goldenen Pfeil am Rand: Die Platte erscheint dort als Vorschau. Nochmal auf den Pfeil tippen (oder „Einschieben“) – die ganze Reihe rutscht um ein Feld weiter. Die Platte, die auf der anderen Seite herausfällt, ist die neue übrige Platte."},
