@@ -1,7 +1,7 @@
 #!/bin/bash
 # Test-Freigabe wie auf einer WD My Cloud: \\<Rechner>:4455\Training, Benutzer tester / geheim1
 set -x
-sudo apt-get install -y -qq samba > /dev/null
+sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq samba smbclient > /dev/null
 sudo systemctl stop smbd nmbd 2>/dev/null || true
 sudo useradd -M tester || true
 mkdir -p smbroot/Training && chmod -R 777 smbroot
