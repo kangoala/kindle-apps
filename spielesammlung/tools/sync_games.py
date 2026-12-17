@@ -99,6 +99,18 @@ def apply_patch(d, main_dir):
         print(f"  Anpassungen aus patches/{d}.py angewendet")
 
 
+def gradle_block(text, name):
+    """Liefert den Inhalt von name { ... } (Klammern mitgezählt) oder ''."""
+    m = re.search(r"^" + name + r"\s*\{", text, re.M)
+    if not m:
+        return ""
+    i, depth = m.end(), 1
+    while depth and i < len(text):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        i += 1
+    return text[m.end():i - 1]
+
+
 def make_manifest(src, dst, fix, namespace):
     text = fix(open(src, encoding="utf-8").read())
     root = ET.fromstring(text)
@@ -189,6 +201,12 @@ def main():
                              os.path.join(main_dir, "AndroidManifest.xml"), fix, namespace)
         apply_patch(d, main_dir)
         info["activity"] = next((a for a in acts if a.endswith(".MainActivity")), acts[0])
+        deps = gradle_block(bg, "dependencies").strip("\n")
+        rules = os.path.join(app, "proguard-rules.pro")
+        consumer = ""
+        if os.path.exists(rules):
+            shutil.copy(rules, os.path.join(out, "proguard-rules.pro"))
+            consumer = "\n        consumerProguardFiles 'proguard-rules.pro'"
         open(os.path.join(out, "build.gradle"), "w").write(f"""plugins {{
     id 'com.android.library'
 }}
@@ -200,7 +218,7 @@ android {{
         // Original: minSdk {info['minSdk']}. Die Sammlung prüft das beim Starten selbst.
         minSdk 19
         buildConfigField 'int', 'VERSION_CODE', '{info['versionCode']}'
-        buildConfigField 'String', 'VERSION_NAME', '"{info['versionName']}"'
+        buildConfigField 'String', 'VERSION_NAME', '"{info['versionName']}"'{consumer}
     }}
     buildFeatures {{
         buildConfig true
@@ -213,6 +231,10 @@ android {{
         abortOnError false
         checkReleaseBuilds false
     }}
+}}
+
+dependencies {{
+{deps}
 }}
 """)
         entries.append(info)

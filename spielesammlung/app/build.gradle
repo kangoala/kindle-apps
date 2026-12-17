@@ -42,7 +42,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // Verkleinert nur die fremden Bibliotheken (z. B. SMB fürs Trainingsbuch); unser Code bleibt,
+            // wie er ist. Ohne Verkleinern wäre die App für Android 4.4 zu groß (64K-Grenze).
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             if (signPw) signingConfig signingConfigs.shared
         }
     }
@@ -50,6 +53,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+                         'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES']
+        }
     }
 
     lint {
