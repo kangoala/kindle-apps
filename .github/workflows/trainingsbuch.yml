@@ -65,6 +65,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Test-Freigabe (Samba) starten
+        run: bash trainingsbuch/tools/smb_server.sh
       - name: Emulator (Android 7.1, 7-Zoll-Tablet) starten und testen
         uses: reactivecircus/android-emulator-runner@v2
         with:

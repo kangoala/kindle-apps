@@ -129,33 +129,9 @@ adb shell cat /sdcard/Download/Trainingsbuch.csv > shots/Trainingsbuch.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Verlauf-*.csv' > shots/Verlauf.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Protokoll-*.txt' > shots/Protokoll.txt
 # Netzwerkspeicher per Windows-Freigabe (SMB) wie WD My Cloud: Samba auf dem Rechner, vom Emulator aus 10.0.2.2
-sudo apt-get install -y -qq samba > /dev/null 2>&1 || true
-sudo useradd -M tester 2>/dev/null || true
-mkdir -p smbroot/Training && chmod -R 777 smbroot
-cat > smb.conf <<CONF
-[global]
-  workgroup = WORKGROUP
-  server min protocol = SMB2_02
-  map to guest = never
-  smb ports = 4455
-  log file = $PWD/shots/smbd.log
-  pid directory = /tmp/tsmb
-  lock directory = /tmp/tsmb/lock
-  state directory = /tmp/tsmb/state
-  cache directory = /tmp/tsmb/cache
-  private dir = /tmp/tsmb/priv
-  ncalrpc dir = /tmp/tsmb/ncalrpc
-[Training]
-  path = $PWD/smbroot/Training
-  read only = no
-  valid users = tester
-  force user = $(whoami)
-CONF
-sudo mkdir -p /tmp/tsmb/lock /tmp/tsmb/state /tmp/tsmb/cache /tmp/tsmb/priv /tmp/tsmb/ncalrpc /run/samba
-printf 'geheim1\ngeheim1\n' | sudo smbpasswd -c smb.conf -s -a tester || true
-(sudo smbd -s smb.conf -D < /dev/null > /dev/null 2>&1 &)
+# Samba wurde vorher im Workflow gestartet (tools/smb_server.sh)
 sleep 3
-(ss -ltnp 2>/dev/null | grep 4455; sudo cat shots/smbd.log | tail -20; ls -la smbroot) > shots/smb_diag.txt 2>&1 || true
+(ss -ltn | grep 4455; sudo tail -30 /tmp/tsmb/smbd.log; ls -la smbroot) > shots/smb_diag.txt 2>&1 || true
 tap "Meine Trainings"; sleep 1
 adb shell input swipe 300 1500 300 100; sleep 1
 tap "Netzwerkspeicher"; shot 25_netzwerkspeicher 2
