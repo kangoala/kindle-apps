@@ -74,7 +74,7 @@ public final class Sync {
         public String text() {
             if (!ok) return error;
             StringBuilder sb = new StringBuilder();
-            sb.append(down).append(" Trainings geholt, ").append(up).append(" hochgeladen");
+            sb.append(down).append(down == 1 ? " Training geholt, " : " Trainings geholt, ").append(up).append(" hochgeladen");
             if (deleted > 0) sb.append(", ").append(deleted).append(" gelöscht");
             if (settingsDown) sb.append(", Teilnehmer/Programme übernommen");
             if (settingsUp) sb.append(", Teilnehmer/Programme hochgeladen");

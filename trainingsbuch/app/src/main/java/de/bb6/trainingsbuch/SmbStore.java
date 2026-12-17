@@ -86,6 +86,7 @@ final class SmbStore implements Sync.Remote {
         SmbFile tmp = new SmbFile(base + name + ".neu", ctx);
         SmbFile f = new SmbFile(base + name, ctx);
         try {
+            ensureFolder();
             try (OutputStream o = tmp.getOutputStream()) {
                 o.write(data);
             }
@@ -95,6 +96,17 @@ final class SmbStore implements Sync.Remote {
             tmp.close();
             f.close();
         }
+    }
+
+    private boolean folderChecked;
+
+    /** Legt einen Unterordner in der Freigabe (z. B. \\nas\claude\Fitness) beim ersten Schreiben selbst an. */
+    private void ensureFolder() throws IOException {
+        if (folderChecked) return;
+        try (SmbFile dir = new SmbFile(base, ctx)) {
+            if (!dir.exists()) dir.mkdirs();
+        }
+        folderChecked = true;
     }
 
     // ---------- MD4 für die Windows-Anmeldung (NTLM), ohne den großen Krypto-Anbieter zu laden ----------
