@@ -110,6 +110,10 @@ public final class Link implements ConsoleSession.Listener {
         }
     }
 
+    public synchronized boolean isCurrent(long id) {
+        return current != null && current.id == id;
+    }
+
     public boolean isRecording() {
         return current != null;
     }
@@ -350,6 +354,7 @@ public final class Link implements ConsoleSession.Listener {
             lastSavedAt = System.currentTimeMillis();
             log("Training gespeichert (" + why + "), " + w.durationSec + " s");
             AutoExport.run(app, w);
+            Sync.runLater(app);
         } else {
             if (app != null) Store.delete(app, w);
             log("Kurzes Training verworfen (" + why + "), " + w.durationSec + " s");

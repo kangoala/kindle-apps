@@ -128,6 +128,52 @@ adb shell ls -la /sdcard/Download/ > shots/download_ordner.txt
 adb shell cat /sdcard/Download/Trainingsbuch.csv > shots/Trainingsbuch.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Verlauf-*.csv' > shots/Verlauf.csv
 adb shell 'cat /sdcard/Download/Trainingsbuch-Protokoll-*.txt' > shots/Protokoll.txt
+# Netzwerkspeicher per Windows-Freigabe (SMB) wie WD My Cloud: Samba auf dem Rechner, vom Emulator aus 10.0.2.2
+sudo apt-get install -y -qq samba > /dev/null 2>&1 || true
+sudo useradd -M tester 2>/dev/null || true
+mkdir -p smbroot/Training && chmod -R 777 smbroot
+cat > smb.conf <<CONF
+[global]
+  workgroup = WORKGROUP
+  server min protocol = SMB2_02
+  map to guest = never
+  smb ports = 4455
+  log file = $PWD/shots/smbd.log
+  pid directory = /tmp/tsmb
+  lock directory = /tmp/tsmb/lock
+  state directory = /tmp/tsmb/state
+  cache directory = /tmp/tsmb/cache
+  private dir = /tmp/tsmb/priv
+  ncalrpc dir = /tmp/tsmb/ncalrpc
+[Training]
+  path = $PWD/smbroot/Training
+  read only = no
+  valid users = tester
+  force user = $(whoami)
+CONF
+sudo mkdir -p /tmp/tsmb/lock /tmp/tsmb/state /tmp/tsmb/cache /tmp/tsmb/priv /tmp/tsmb/ncalrpc /run/samba
+printf 'geheim1\ngeheim1\n' | sudo smbpasswd -c smb.conf -s -a tester || true
+sudo smbd -s smb.conf -D || true
+sleep 3
+tap "Meine Trainings"; sleep 1
+adb shell input swipe 300 1500 300 100; sleep 1
+tap "Netzwerkspeicher"; shot 25_netzwerkspeicher 2
+adb shell am start -n $PKG/.MainActivity --es demo dav --es davUrl smb://10.0.2.2:4455/Training --es davUser tester --es davPass geheim1
+shot 25b_abgleich_fertig 8
+ls -la smbroot/Training > shots/smb_inhalt.txt
+tap "OK"; sleep 1
+python3 trainingsbuch/tools/dav_add_remote.py smbroot/Training >> shots/smb_inhalt.txt
+tap "Jetzt abgleichen"; shot 25c_abgleich_holt 6
+tap "OK"; sleep 1
+adb shell input keyevent 4; sleep 1; shot 25d_liste_mit_fremdem 2
+# falsches Passwort muss verständlich gemeldet werden
+adb shell am start -n $PKG/.MainActivity --es demo dav --es davUrl smb://10.0.2.2:4455/Training --es davUser tester --es davPass falsch
+shot 25e_falsches_passwort 8
+tap "OK"; sleep 1
+adb shell am start -n $PKG/.MainActivity --es demo dav --es davUrl smb://10.0.2.2:4455/Training --es davUser tester --es davPass geheim1
+sleep 8; tap "OK"; sleep 1
+adb shell input keyevent 4; sleep 1
+adb shell input keyevent 4; sleep 1
 # Update-Download testen: lädt die Version von GitHub und öffnet den Installer
 adb shell am start -n $PKG/.MainActivity --es update laden; shot 24_update_laden 3
 shot 24b_installer 10

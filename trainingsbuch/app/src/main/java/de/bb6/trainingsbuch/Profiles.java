@@ -180,7 +180,7 @@ public final class Profiles {
             }
         } catch (Exception ignored) {
         }
-        prefs(c).edit().putString("profile", a.toString()).apply();
+        prefs(c).edit().putString("profile", a.toString()).putLong("teilnehmerZeit", System.currentTimeMillis()).apply();
     }
 
     public static Profile get(Context c, int id) {
@@ -232,7 +232,7 @@ public final class Profiles {
             for (Program p : list) a.put(p.toJson());
         } catch (Exception ignored) {
         }
-        prefs(c).edit().putString("programme", a.toString()).apply();
+        prefs(c).edit().putString("programme", a.toString()).putLong("teilnehmerZeit", System.currentTimeMillis()).apply();
     }
 
     public static synchronized void saveProgram(Context c, Program p) {

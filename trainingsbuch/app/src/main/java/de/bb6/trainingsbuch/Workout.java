@@ -29,7 +29,8 @@ public final class Workout {
     public int maxRpm;
     public String note = "";
     public int profile = Profiles.FIRST;   // Teilnehmer; ältere Trainings gehören Profil 1 („Papa“)
-    public String program = "";             // eigenes Programm, falls an der Konsole gewählt
+    public String program = "";
+    public long modified;                   // letzte Änderung (für den Abgleich mit dem Netzwerkspeicher)             // eigenes Programm, falls an der Konsole gewählt
     public String resultXml = "";
 
     /** Messpunkte je Sekunde: Zeit, Puls, Tempo×10, Steigung×10, Stufe, Watt, U/min, Strecke×100 (km), Kalorien. */
@@ -120,6 +121,7 @@ public final class Workout {
         o.put("note", note);
         o.put("profile", profile);
         o.put("program", program);
+        o.put("modified", modified);
         o.put("resultXml", resultXml);
         JSONArray arr = new JSONArray();
         for (int[] s : samples) {
@@ -150,6 +152,7 @@ public final class Workout {
         w.note = o.optString("note", "");
         w.profile = o.optInt("profile", Profiles.FIRST);
         w.program = o.optString("program", "");
+        w.modified = o.optLong("modified", w.id);
         w.resultXml = o.optString("resultXml", "");
         JSONArray arr = o.optJSONArray("samples");
         if (arr != null) {

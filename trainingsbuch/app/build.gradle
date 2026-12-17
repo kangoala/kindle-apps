@@ -29,7 +29,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // Verkleinern, damit die SMB-Bibliothek (Windows-Freigabe) die App nicht aufbläht
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.shared
         }
         debug {
@@ -46,8 +48,23 @@ android {
         buildConfig true
     }
 
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+                         'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES']
+        }
+    }
+
     lint {
         abortOnError false
         checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // Zugriff auf Windows-Freigaben (SMB 2/3), z. B. WD My Cloud im Heimnetz
+    implementation('eu.agno3.jcifs:jcifs-ng:2.1.10') {
+        exclude group: 'javax.servlet'
+        exclude group: 'org.slf4j', module: 'slf4j-log4j12'
     }
 }

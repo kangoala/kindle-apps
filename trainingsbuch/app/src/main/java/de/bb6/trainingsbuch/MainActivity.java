@@ -54,7 +54,7 @@ public class MainActivity extends Activity implements Link.Observer {
     private TextView btState;
     private boolean updateRunning;
 
-    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS, PROFILES, PROGRAMS, PROGRAM_EDIT, BLUETOOTH}
+    private enum Screen {HOME, LIST, DETAIL, MANUAL, LOG, HELP, GRAPH, STATS, PROFILES, PROGRAMS, PROGRAM_EDIT, BLUETOOTH, SYNC}
 
     private Screen screen = Screen.HOME;
     private long detailId;
@@ -135,6 +135,10 @@ public class MainActivity extends Activity implements Link.Observer {
             } else if (demo.equals("seed")) {
                 seedExamples();
                 if (root != null) show(screen);
+            } else if (demo.equals("dav")) {
+                // Test: Netzwerkspeicher einrichten (Adresse/Benutzer/Passwort aus dem Aufruf)
+                Sync.configure(this, i.getStringExtra("davUrl"), i.getStringExtra("davUser"), i.getStringExtra("davPass"));
+                if (root != null) runSyncTask(true);
             } else if (demo.equals("profiles")) {
                 seedProfiles();
                 if (root != null) show(screen);
@@ -176,6 +180,7 @@ public class MainActivity extends Activity implements Link.Observer {
         checkAccessory();
         onLinkChanged();
         autoCheckUpdate();
+        autoSync();
     }
 
     @Override
@@ -261,6 +266,9 @@ public class MainActivity extends Activity implements Link.Observer {
             case BLUETOOTH:
                 v = buildBluetooth();
                 break;
+            case SYNC:
+                v = buildSync();
+                break;
             default:
                 v = buildHome();
         }
@@ -282,6 +290,7 @@ public class MainActivity extends Activity implements Link.Observer {
         else if (screen == Screen.GRAPH) show(Screen.DETAIL);
         else if (screen == Screen.PROGRAM_EDIT) show(Screen.PROGRAMS);
         else if (screen == Screen.BLUETOOTH) show(Screen.HELP);
+        else if (screen == Screen.SYNC) show(Screen.LIST);
         else show(Screen.HOME);
     }
 
@@ -550,6 +559,10 @@ public class MainActivity extends Activity implements Link.Observer {
                         14, Ui.MUTED, false), Ui.fillWidth(this, 4));
             }
         }
+        Button net = Ui.button(this, Sync.configured(this) ? "Netzwerkspeicher: eingerichtet (Abgleich)"
+                : "Netzwerkspeicher einrichten (z. B. WD My Cloud)", Ui.PANEL_LIGHT);
+        net.setOnClickListener(x -> show(Screen.SYNC));
+        v.addView(net, Ui.fillWidth(this, 10));
         Button imp = Ui.button(this, "Alte Trainings aus LFconnect übernehmen", Ui.PANEL_LIGHT);
         imp.setOnClickListener(x -> askImport());
         v.addView(imp, Ui.fillWidth(this, 10));
@@ -1333,6 +1346,91 @@ public class MainActivity extends Activity implements Link.Observer {
         public void afterTextChanged(android.text.Editable s) {
             to.accept(s.toString());
         }
+    }
+
+    // ---------- Netzwerkspeicher (Windows-Freigabe/SMB oder WebDAV) ----------
+
+    private void autoSync() {
+        if (!Sync.due(this)) return;
+        new Thread(() -> {
+            Sync.Result r = Sync.run(getApplicationContext());
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (r.ok && (r.down > 0 || r.deleted > 0 || r.settingsDown)
+                        && (screen == Screen.HOME || screen == Screen.LIST || screen == Screen.STATS)) show(screen);
+            });
+        }, "Abgleich").start();
+    }
+
+    private View buildSync() {
+        LinearLayout v = page("Netzwerkspeicher", true);
+        v.addView(Ui.text(this, "Damit sehen alle Tablets dieselben Trainings, Teilnehmer und Programme. Jedes Tablet legt "
+                + "seine Daten in einem Ordner auf dem Netzwerkspeicher (z. B. WD My Cloud) ab und holt die der anderen. "
+                + "Die Verbindung läuft nur im Heimnetz über die Windows-Freigabe (SMB). "
+                + "Abgeglichen wird beim Öffnen der App und nach jedem Training.",
+                15, Ui.MUTED, false), Ui.fillWidth(this, 6));
+        EditText url = field(v, "Freigabe, z. B. \\\\192.168.178.20\\Training", Sync.url(this), false);
+        url.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText user = field(v, "Benutzername am Speicher", Sync.user(this), false);
+        user.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText pass = field(v, "Passwort am Speicher", Sync.pass(this), false);
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setTypeface(android.graphics.Typeface.DEFAULT);
+        LinearLayout r = Ui.hbox(this);
+        Button save = Ui.button(this, "Speichern und testen", Ui.GREEN);
+        save.setOnClickListener(x -> {
+            Sync.configure(this, url.getText().toString(), user.getText().toString(), pass.getText().toString());
+            runSyncTask(true);
+        });
+        Button now = Ui.button(this, "Jetzt abgleichen", Ui.BLUE);
+        now.setEnabled(Sync.configured(this));
+        now.setOnClickListener(x -> runSyncTask(false));
+        LinearLayout.LayoutParams a = Ui.weight(1);
+        a.rightMargin = Ui.dp(this, 8);
+        r.addView(save, a);
+        r.addView(now, Ui.weight(1));
+        v.addView(r, Ui.fillWidth(this, 14));
+        String last = Sync.lastText(this);
+        v.addView(Ui.text(this, last.isEmpty() ? "Noch kein Abgleich." : "Letzter Abgleich " + last, 15, Ui.TEXT, false),
+                Ui.fillWidth(this, 10));
+        if (Sync.configured(this)) {
+            Button off = Ui.button(this, "Abgleich ausschalten", Ui.PANEL_LIGHT);
+            off.setOnClickListener(x -> {
+                Sync.configure(this, "", "", "");
+                show(Screen.SYNC);
+            });
+            v.addView(off, Ui.fillWidth(this, 14));
+        }
+        v.addView(Ui.text(this, "Tipp WD My Cloud: Im Browser die Oberfläche der My Cloud öffnen. Unter „Freigaben“ eine "
+                + "Freigabe „Training“ anlegen, „Öffentlich“ ausschalten und einem eigenen Benutzer (z. B. „training“) "
+                + "Lese- und Schreibzugriff geben. Unter Einstellungen → Netzwerk muss „Windows-Dienste (SMB)“ an sein, "
+                + "WebDAV und Fernzugriff (Cloud-Zugang) können aus bleiben. Als Freigabe hier eintragen: "
+                + "\\\\<Adresse der My Cloud>\\Training (Adresse steht in der Fritzbox, z. B. 192.168.178.20). "
+                + "Benutzer und Passwort sind die des My-Cloud-Benutzers. Das Passwort bleibt nur auf diesem Tablet."
+                + (android.os.Build.VERSION.SDK_INT < 24 ? "\n\nAchtung: Dieses Tablet hat Android 6 oder älter, darauf "
+                + "geht die Windows-Freigabe nicht. Hier geht nur eine Adresse mit http:// (WebDAV)." : ""),
+                14, Ui.MUTED, false), Ui.fillWidth(this, 14));
+        return scroll(v);
+    }
+
+    private void runSyncTask(boolean testFirst) {
+        android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, "Bitte warten",
+                testFirst ? "Verbindung wird geprüft …" : "Abgleich läuft …", true);
+        new Thread(() -> {
+            String test = testFirst ? Sync.test(getApplicationContext()) : null;
+            boolean testOk = test == null || test.startsWith("Verbindung klappt");
+            Sync.Result r = testOk ? Sync.run(getApplicationContext()) : null;
+            runOnUiThread(() -> {
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                if (isFinishing()) return;
+                String msg = (test != null ? test + "\n\n" : "") + (r != null ? (r.ok ? "Abgleich: " : "") + r.text() : "");
+                info(r != null && r.ok ? "Abgleich fertig" : "Hat nicht geklappt", msg.trim());
+                show(Screen.SYNC);
+            });
+        }, "Abgleich").start();
     }
 
     // ---------- Speicherordner ----------

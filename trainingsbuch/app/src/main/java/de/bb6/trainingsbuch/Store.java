@@ -33,6 +33,12 @@ public final class Store {
     }
 
     public static synchronized void save(Context c, Workout w) {
+        w.modified = System.currentTimeMillis();
+        saveRaw(c, w);
+    }
+
+    /** Speichern, ohne die Änderungszeit zu setzen (für Daten, die vom Netzwerkspeicher kommen). */
+    public static synchronized void saveRaw(Context c, Workout w) {
         try {
             write(new File(dir(c), w.id + ".json"), w.toJson().toString());
         } catch (Exception e) {
@@ -41,8 +47,13 @@ public final class Store {
     }
 
     public static synchronized void delete(Context c, Workout w) {
+        Sync.markDeleted(c, w.id);
+        deleteRaw(c, w.id);
+    }
+
+    public static synchronized void deleteRaw(Context c, long id) {
         //noinspection ResultOfMethodCallIgnored
-        new File(dir(c), w.id + ".json").delete();
+        new File(dir(c), id + ".json").delete();
     }
 
     public static synchronized List<Workout> all(Context c) {
