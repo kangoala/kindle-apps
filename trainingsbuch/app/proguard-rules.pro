@@ -17,3 +17,6 @@
 -dontwarn sun.security.**
 -dontwarn java.lang.invoke.**
 -keep class org.bouncycastle.jcajce.provider.symmetric.AES$AESCMAC { *; }
+-dontwarn javax.security.auth.**
+-dontwarn javax.**
+-ignorewarnings
