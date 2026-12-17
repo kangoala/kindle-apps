@@ -47,6 +47,7 @@ jobs:
             --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren."
 
   emulator:
+    timeout-minutes: 30
     needs: build
     runs-on: ubuntu-latest
     steps:

@@ -153,7 +153,7 @@ cat > smb.conf <<CONF
 CONF
 sudo mkdir -p /tmp/tsmb/lock /tmp/tsmb/state /tmp/tsmb/cache /tmp/tsmb/priv /tmp/tsmb/ncalrpc /run/samba
 printf 'geheim1\ngeheim1\n' | sudo smbpasswd -c smb.conf -s -a tester || true
-sudo smbd -s smb.conf -D || true
+(sudo smbd -s smb.conf -D < /dev/null > /dev/null 2>&1 &)
 sleep 3
 tap "Meine Trainings"; sleep 1
 adb shell input swipe 300 1500 300 100; sleep 1
