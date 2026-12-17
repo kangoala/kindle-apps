@@ -1,0 +1,148 @@
+name: Budenbummel APK bauen
+
+on:
+  push:
+    paths:
+      - 'budenbummel/**'
+      - '.github/workflows/budenbummel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Spielregeln am PC testen (3000 Computer-Partien)
+        run: |
+          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir sim
+          javac -d sim -cp json.jar budenbummel/app/src/main/java/de/bb6/budenbummel/game/*.java budenbummel/tools/SimTest.java
+          java -cp sim:json.jar SimTest
+      - name: APK bauen
+        env:
+          SAMMLUNG_SIGNING_PASSWORD: ${{ secrets.SAMMLUNG_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SAMMLUNG_SIGNING_PASSWORD" ]; then
+            echo "::error::Das Secret SAMMLUNG_SIGNING_PASSWORD fehlt (Einstellungen → Secrets and variables → Actions)."
+            exit 1
+          fi
+          K=budenbummel/app/budenbummel-signatur.p12
+          if [ ! -f "$K" ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$K" -storepass "$SAMMLUNG_SIGNING_PASSWORD" \
+              -keypass "$SAMMLUNG_SIGNING_PASSWORD" -alias budenbummel -keyalg RSA -keysize 3072 \
+              -validity 20000 -dname "CN=budenbummel, O=BB6"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$K"
+            git commit -m "budenbummel: verschlüsselten Signaturschlüssel angelegt"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          gradle -p budenbummel assembleRelease --no-daemon --stacktrace
+          vc=$(grep -oP 'versionCode \K\d+' budenbummel/app/build.gradle); vn=$(grep -oP "versionName '\K[^']+" budenbummel/app/build.gradle)
+          printf '{"versionCode":%s,"versionName":"%s"}\n' "$vc" "$vn" > version.json
+          cat version.json
+      - name: APK umbenennen
+        run: cp budenbummel/app/build/outputs/apk/release/app-release.apk Budenbummel.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Budenbummel-APK
+          path: Budenbummel.apk
+      - name: Als Download (Release) bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete budenbummel-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create budenbummel-latest Budenbummel.apk version.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Budenbummel – neueste Version" \
+            --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). APK aufs Tablet kopieren und installieren."
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: APK holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download budenbummel-latest --repo "$GITHUB_REPOSITORY" -p Budenbummel.apk
+      - name: Test-Tablet bauen
+        run: |
+          curl -sL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir bot
+          B=budenbummel/app/src/main/java/de/bb6/budenbummel
+          javac -d bot -cp json.jar $B/game/*.java $B/net/Connection.java $B/net/Session.java budenbummel/tools/JoinBot.java
+      - name: KVM einschalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator (Android 7.1, 7-Zoll-Tablet) starten und testen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 25
+          target: default
+          arch: x86
+          profile: Nexus 7 2013
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash budenbummel/tools/screens.sh
+      - name: Bilder hochladen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && zip -q ../screens.zip * && cd ..
+          gh release delete budenbummel-screens -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create budenbummel-screens screens.zip --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$(git rev-parse HEAD)" --title "Budenbummel – Testbilder" --notes "Bildschirmfotos aus dem Emulator"
+
+  # Kurzer Test mit Android 4.4 (so alt wie das originale Fire OS der Kindle-Tablets)
+  emulator-android44:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: APK holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download budenbummel-latest --repo "$GITHUB_REPOSITORY" -p Budenbummel.apk
+      - name: KVM einschalten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator (Android 4.4) starten und testen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 19
+          target: default
+          arch: x86
+          profile: Nexus 7 2013
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash budenbummel/tools/screens.sh kurz
+      - name: Bilder hochladen
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && zip -q ../screens44.zip * && cd ..
+          gh release delete budenbummel-screens-44 -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create budenbummel-screens-44 screens44.zip --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$(git rev-parse HEAD)" --title "Budenbummel – Testbilder Android 4.4" --notes "Bildschirmfotos aus dem Emulator mit Android 4.4"
