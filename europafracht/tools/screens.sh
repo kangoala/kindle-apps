@@ -33,6 +33,9 @@ for i in 1 2 3 4 5; do
   sleep 10; shot 11_bot_zug_$i 1
 done
 tap "Menü"; shot 12_menue 1
+tap "Kartenbild"; shot 12b_schlicht 2
+tap "Menü"; tap "Kartenbild"; shot 12c_relief 2
+tap "Menü"; sleep 1
 tap "für alle beenden"; tap "Ja, beenden"; shot 13_spielende 3
 tap "Karte ansehen"; shot 14_karte_ende 2
 

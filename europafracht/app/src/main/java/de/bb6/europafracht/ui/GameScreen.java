@@ -79,6 +79,7 @@ public class GameScreen {
 
         FrameLayout mapFrame = new FrameLayout(a);
         mapView = new MapView(a);
+        mapView.setRelief(a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).getBoolean("relief", true));
         mapView.setListener(new MapView.Listener() {
             @Override
             public void onNodeTapped(int node) {
@@ -665,6 +666,7 @@ public class GameScreen {
         List<String> items = new ArrayList<>();
         items.add("Spielregeln");
         items.add("Spiel verlassen");
+        items.add(mapView.relief() ? "Kartenbild: schlicht (ohne Höhen)" : "Kartenbild: mit Höhen (Relief)");
         if (session.isHost && !"OVER".equals(view.optString("phase"))) items.add("Spiel jetzt für alle beenden");
         final String[] arr = items.toArray(new String[0]);
         new AlertDialog.Builder(a).setTitle("Menü").setItems(arr, new DialogInterface.OnClickListener() {
@@ -672,6 +674,11 @@ public class GameScreen {
             public void onClick(DialogInterface d, int w) {
                 if (w == 0) host.showRules();
                 else if (w == 1) confirmLeave();
+                else if (w == 2) {
+                    boolean on = !mapView.relief();
+                    mapView.setRelief(on);
+                    a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).edit().putBoolean("relief", on).apply();
+                }
                 else {
                     new AlertDialog.Builder(a).setTitle("Spiel beenden?")
                             .setMessage("Das Spiel wird für alle sofort beendet und ausgewertet.")

@@ -1,6 +1,8 @@
 package de.bb6.europafracht.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import de.bb6.europafracht.R;
 import de.bb6.europafracht.game.MapData;
 
 /** Zeichnet die Europakarte mit Straßen, Feldern, Lkws und Auftrags-Markierungen. */
@@ -55,6 +58,34 @@ public class MapView extends View {
     private int[] animPath;
     private long animStart;
     private static final long STEP_MS = 160;
+
+    private static Bitmap reliefBmp;
+    private static boolean reliefFailed;
+    private boolean relief = true;
+    private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    public void setRelief(boolean on) {
+        relief = on;
+        invalidate();
+    }
+
+    public boolean relief() {
+        return relief;
+    }
+
+    private Bitmap reliefBitmap() {
+        if (reliefBmp == null && !reliefFailed) {
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inPreferredConfig = Bitmap.Config.RGB_565;
+                reliefBmp = BitmapFactory.decodeResource(getResources(), R.drawable.relief, o);
+            } catch (Throwable t) {
+                reliefBmp = null;
+            }
+            if (reliefBmp == null) reliefFailed = true;
+        }
+        return reliefBmp;
+    }
 
     public MapView(Context c) {
         super(c);
@@ -144,10 +175,16 @@ public class MapView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(Ui.SEA);
-        // Land
+        Bitmap bg = relief ? reliefBitmap() : null;
         fill.setStyle(Paint.Style.FILL);
-        for (double[] poly : MapData.LAND) {
+        if (bg != null) {
+            c.drawColor(Color.rgb(140, 190, 222));
+            c.drawBitmap(bg, null, new RectF(ox, oy, ox + map.width * scale, oy + map.height * scale), bmpPaint);
+        } else {
+            c.drawColor(Ui.SEA);
+        }
+        // Land (nur ohne Relief)
+        for (double[] poly : bg != null ? new double[0][] : MapData.LAND) {
             Path p = new Path();
             for (int i = 0; i < poly.length; i += 2) {
                 float x = sx(MapData.px(poly[i])), y = sy(MapData.py(poly[i + 1]));
@@ -163,6 +200,51 @@ public class MapView extends View {
             stroke.setPathEffect(null);
             c.drawPath(p, stroke);
         }
+        // Flüsse
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setPathEffect(null);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+        Paint rl = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rl.setTextSize(11 * d);
+        rl.setColor(Color.parseColor("#1F5E9E"));
+        rl.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        Paint rh = new Paint(rl);
+        rh.setStyle(Paint.Style.STROKE);
+        rh.setStrokeWidth(3 * d);
+        rh.setColor(Color.argb(190, 255, 255, 255));
+        for (int r = 0; r < MapData.RIVER.length; r++) {
+            double[] pts = MapData.RIVER[r];
+            Path p = new Path();
+            for (int i = 0; i < pts.length; i += 2) {
+                float x = sx(MapData.px(pts[i])), y = sy(MapData.py(pts[i + 1]));
+                if (i == 0) p.moveTo(x, y);
+                else p.lineTo(x, y);
+            }
+            stroke.setColor(Color.argb(170, 255, 255, 255));
+            stroke.setStrokeWidth(4.5f * d);
+            c.drawPath(p, stroke);
+            stroke.setColor(Color.parseColor("#2F7FD0"));
+            stroke.setStrokeWidth(2.6f * d);
+            c.drawPath(p, stroke);
+            // Name entlang des Flusses, etwa im ersten Drittel
+            int k = (pts.length / 2) / 3;
+            int i0 = Math.min(k, pts.length / 2 - 2) * 2;
+            Path lp = new Path();
+            lp.moveTo(sx(MapData.px(pts[i0])), sy(MapData.py(pts[i0 + 1])));
+            float ax = sx(MapData.px(pts[i0])), bx = sx(MapData.px(pts[i0 + 4 < pts.length ? i0 + 4 : i0 + 2]));
+            int i1 = i0 + 4 < pts.length ? i0 + 4 : i0 + 2;
+            if (bx < ax) { // Text nie auf dem Kopf
+                lp.reset();
+                lp.moveTo(sx(MapData.px(pts[i1])), sy(MapData.py(pts[i1 + 1])));
+                for (int j = i1 - 2; j >= i0; j -= 2) lp.lineTo(sx(MapData.px(pts[j])), sy(MapData.py(pts[j + 1])));
+            } else {
+                for (int j = i0 + 2; j <= i1; j += 2) lp.lineTo(sx(MapData.px(pts[j])), sy(MapData.py(pts[j + 1])));
+            }
+            c.drawTextOnPath(MapData.RIVER_NAME[r], lp, 4 * d, -5 * d, rh);
+            c.drawTextOnPath(MapData.RIVER_NAME[r], lp, 4 * d, -5 * d, rl);
+        }
+
         // Straßen
         stroke.setStrokeCap(Paint.Cap.ROUND);
         for (int r = 0; r < map.roads.size(); r++) {
