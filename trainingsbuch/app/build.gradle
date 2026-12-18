@@ -1,0 +1,72 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'de.bb6.trainingsbuch'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.bb6.trainingsbuch'
+        minSdk 19
+        //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
+        targetSdk 25
+        versionCode 8
+        versionName '1.6'
+    }
+
+    // Signatur: Schlüsseldatei verschlüsselt im Repo, Passwort NUR im GitHub-Secret
+    // SAMMLUNG_SIGNING_PASSWORD (gleiches Secret wie Spielesammlung und Spiele).
+    def signPw = System.getenv('SAMMLUNG_SIGNING_PASSWORD')
+    signingConfigs {
+        if (signPw) {
+            shared {
+                storeFile file('trainingsbuch-signatur.p12')
+                storeType 'pkcs12'
+                storePassword signPw
+                keyAlias 'trainingsbuch'
+                keyPassword signPw
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Verkleinern, damit die SMB-Bibliothek (Windows-Freigabe) die App nicht aufbläht
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signPw) signingConfig signingConfigs.shared
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+                         'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // Zugriff auf Windows-Freigaben (SMB 2/3), z. B. WD My Cloud im Heimnetz
+    implementation('eu.agno3.jcifs:jcifs-ng:2.1.10') {
+        exclude group: 'javax.servlet'
+        exclude group: 'org.slf4j', module: 'slf4j-log4j12'
+    }
+}
