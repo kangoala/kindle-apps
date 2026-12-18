@@ -11,8 +11,8 @@ android {
         minSdk 21
         //noinspection ExpiredTargetSdkVersion – Absicht: Tablet läuft mit Android 7.1.2
         targetSdk 25
-        versionCode 8
-        versionName '6.1'
+        versionCode 9
+        versionName '6.2'
     }
 
     // Signatur: Schlüsseldatei verschlüsselt im Repo, Passwort NUR im GitHub-Secret

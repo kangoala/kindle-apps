@@ -21,7 +21,9 @@ public class GameConfig {
     public boolean forcedSale = false; // Notverkauf: Spieler wählt, welche Aktien er verkauft
     public int maxBuy = 0;           // höchstens so viele Aktien pro Handelszug (0 = unbegrenzt)
     public int secrecy = 0;          // 0 = offen, 1 = geheim, 2 = teilweise geheim (Zwischenstand bei 25/50/75 %)
-    public String[] names = {"Sohlen AG", "Nordöl", "Chemie Union", "Hansa Bank"};
+    public static final String[] DEFAULT_NAMES = {"Bayer", "BP", "Salamander", "Commerzbank"};
+    static final String[] OLD_DEFAULT_NAMES = {"Sohlen AG", "Nordöl", "Chemie Union", "Hansa Bank"};
+    public String[] names = DEFAULT_NAMES.clone();
 
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
@@ -66,6 +68,8 @@ public class GameConfig {
         JSONArray n = o.optJSONArray("names");
         if (n != null && n.length() == 4) {
             for (int i = 0; i < 4; i++) g.names[i] = n.optString(i, g.names[i]);
+            // Alte Standardnamen (vor Version 6.2) durch die neuen ersetzen, eigene Namen bleiben
+            for (int i = 0; i < 4; i++) if (OLD_DEFAULT_NAMES[i].equals(g.names[i])) g.names[i] = DEFAULT_NAMES[i];
         }
         return g;
     }

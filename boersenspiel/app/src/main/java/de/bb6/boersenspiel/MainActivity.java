@@ -102,7 +102,6 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             cfg.secrecy = 2;
             cfg.cardLimit = 12;
             cfg.maxBuy = 10;
-            cfg.forcedSale = true;
         }
         if ("bots".equals(mode)) cfg.cardLimit = 14;
         openLobby(cfg, names, kinds);
@@ -447,7 +446,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         right.addView(Ui.text(this, "Kaufen & Bezahlen", 17, Ui.TEXT, true));
         final IntGetter bankStock = limitStepper(right, "Aktienvorrat der Bank je Firma", cfg.bankShares);
         final IntGetter maxBuy = limitStepper(right, "Höchstens … Aktien kaufen pro Zug", cfg.maxBuy);
-        final CheckBox forced = check(right, "Notverkauf: Fällt ein Kurs unter 10 und reicht das Geld nicht, wählt der Spieler, welche anderen Aktien er verkauft", cfg.forcedSale);
+        right.addView(Ui.text(this, "Reicht bei einem Nachschuss das Geld nicht, verkauft der Spieler andere Aktien. Reicht auch das nicht, ist er bankrott.", 14, Ui.MUTED, false));
 
         right.addView(Ui.spacer(this, 10));
         right.addView(Ui.text(this, "Aktienbestände der Mitspieler", 17, Ui.TEXT, true));
@@ -502,7 +501,6 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.secrecy = Math.max(0, secrecy.getCheckedRadioButtonId() - 2000);
                 cfg.maxBuy = maxBuy.get();
                 cfg.bankShares = bankStock.get();
-                cfg.forcedSale = forced.isChecked();
                 for (int i = 0; i < 4; i++) cfg.names[i] = firms[i].getText().toString();
                 cfg.sanitize();
                 saveConfig(cfg);
@@ -665,7 +663,7 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                     + "\nAktienbestände: " + GameConfig.secrecyText(cfg.secrecy)
                     + "\nAktienvorrat der Bank: " + (cfg.bankShares > 0 ? cfg.bankShares + " je Firma" : "unbegrenzt")
                     + "\nKauf pro Zug: " + (cfg.maxBuy > 0 ? "höchstens " + cfg.maxBuy + " Aktien" : "unbegrenzt")
-                    + " · Notverkauf: " + (cfg.forcedSale ? "ja" : "nein") + "\nFirmen: "
+                    + "\nFirmen: "
                     + TextUtils.join(", ", cfg.names), 15, Ui.TEXT, false));
         }
 

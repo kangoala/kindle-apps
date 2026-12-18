@@ -20,10 +20,27 @@ public class JoinBot {
             int me = mine.getInt(0);
             JSONArray debts = v.getJSONArray("debts");
             for (int i = 0; i < debts.length(); i++) {
-                if (debts.getJSONObject(i).optBoolean("own")) {
-                    JSONObject g = new JSONObject(); g.put("pid", me); g.put("a", "giveback");
+                JSONObject d = debts.getJSONObject(i);
+                if (d.optBoolean("own")) {
+                    // Notverkauf: teuerste erlaubte Aktien, bis die Schuld gedeckt ist
+                    JSONArray pr = v.getJSONArray("prices"), lk = d.getJSONArray("locked"), sh = null;
+                    JSONArray pl = v.getJSONArray("players");
+                    for (int k = 0; k < pl.length(); k++) if (pl.getJSONObject(k).getInt("id") == d.getInt("pid")) sh = pl.getJSONObject(k).getJSONArray("shares");
+                    int[] sell = new int[4];
+                    int val = 0, owed = d.getInt("owed");
+                    while (val < owed) {
+                        int best = -1;
+                        for (int k = 0; k < 4; k++) if (!lk.getBoolean(k) && sh.getInt(k) - sell[k] > 0 && (best < 0 || pr.getInt(k) > pr.getInt(best))) best = k;
+                        if (best < 0) break;
+                        sell[best]++;
+                        val += pr.getInt(best);
+                    }
+                    for (int k = 0; k < 4; k++) while (sell[k] > 0 && val - pr.getInt(k) >= owed) { sell[k]--; val -= pr.getInt(k); }
+                    JSONObject g = new JSONObject(); g.put("pid", d.getInt("pid")); g.put("a", "settle");
+                    JSONArray sa = new JSONArray(); for (int k = 0; k < 4; k++) sa.put(sell[k]);
+                    g.put("sell", sa);
                     s.act(g);
-                    System.out.println("bot gave back");
+                    System.out.println("bot settled " + sa);
                 }
             }
             if (debts.length() > 0 || v.getInt("current") != me) continue;
@@ -53,6 +70,10 @@ public class JoinBot {
                 act.put("a", "reveal");
                 s.act(act);
                 System.out.println("bot revealed risk");
+            } else if ("RISKDONE".equals(phase)) {
+                act.put("a", "ack");
+                s.act(act);
+                System.out.println("bot acknowledged risk");
             } else if ("CHOOSE".equals(phase)) {
                 if (hand == null || hand.length() == 0) {
                     act.put("a", "end");

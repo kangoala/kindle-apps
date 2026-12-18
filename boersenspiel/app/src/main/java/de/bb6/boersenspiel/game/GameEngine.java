@@ -18,10 +18,18 @@ public class GameEngine {
     public static final int MIN_PRICE = 10;
     public static final int MAX_PRICE = 250;
     public static final int PENALTY = 20; // pro Aktie, wenn ein Kurs unter 10 fällt
+    /** Schutz vor Zahlenüberlauf in sehr langen Spielen. */
+    public static final int MAX_SHARES = 1000000;
+    public static final int MAX_CASH = 1000000000;
+
+    private static void addCash(Player p, long amount) {
+        p.cash = (int) Math.max(0, Math.min(MAX_CASH, p.cash + amount));
+    }
 
     public static final String PHASE_DECIDE = "DECIDE"; // Zugbeginn: Karte ziehen oder verzichten
     public static final String PHASE_CHOOSE = "CHOOSE"; // Karte gezogen: jetzt eine Karte ausspielen
     public static final String PHASE_RISK = "RISK";     // Risikokarte gezogen, wartet auf Aufdecken
+    public static final String PHASE_RISKDONE = "RISKDONE"; // Risikokarte ausgeführt, wartet auf "gelesen"
     public static final String PHASE_TRADE = "TRADE";   // Spieler hat verzichtet und handelt
     public static final String PHASE_OVER = "OVER";
 
@@ -34,6 +42,9 @@ public class GameEngine {
         public final int[] shares = new int[4];
         public final List<Card> hand = new ArrayList<>();
         public int lastDrawnId = -1;
+        public boolean bankrupt = false;
+        /** Wie oft hintereinander der Spieler auf das Ausspielen verzichtet hat. */
+        public int skipStreak = 0;
 
         Player(int id, String name, String device, int cash) {
             this.id = id;
@@ -43,9 +54,9 @@ public class GameEngine {
         }
 
         public int wealth(int[] prices) {
-            int w = cash;
-            for (int i = 0; i < 4; i++) w += shares[i] * prices[i];
-            return w;
+            long w = cash;
+            for (int i = 0; i < 4; i++) w += (long) shares[i] * prices[i];
+            return (int) Math.min(Integer.MAX_VALUE, w);
         }
     }
 
@@ -71,18 +82,25 @@ public class GameEngine {
 
     /** Offene Zahlung (Notverkauf): Spieler muss Aktien verkaufen, um sie zu begleichen. */
     public static class Debt {
-        public final int playerId, company, owed, cashBefore, amount;
-        public final String why;
+        public final int playerId;
+        public int owed;
+        /** Nachschusspflichtige Firmen – deren Aktien dürfen nicht verkauft werden. */
+        public final boolean[] locked = new boolean[4];
+        public String why = "";
 
-        Debt(int playerId, int company, int owed, int cashBefore, int amount, String why) {
+        Debt(int playerId) {
             this.playerId = playerId;
-            this.company = company;
-            this.owed = owed;
-            this.cashBefore = cashBefore;
-            this.amount = amount;
-            this.why = why;
+        }
+
+        public int firstLocked() {
+            for (int i = 0; i < 4; i++) if (locked[i]) return i;
+            return -1;
         }
     }
+
+    /** Namen der Spieler, die bei der letzten Aktion bankrott gegangen sind. */
+    private final List<String> newlyBankrupt = new ArrayList<>();
+    public String eventBankrupt = "";
 
     public final List<Debt> debts = new ArrayList<>();
     /** Verlauf für die Auswertung: nach jeder ausgespielten Karte je Spieler {Geld, Vermögen, Aktien x4}. */
@@ -243,6 +261,7 @@ public class GameEngine {
         if (!PHASE_DECIDE.equals(phase)) throw new RuleException("Du hast dich in diesem Zug schon entschieden.");
         Player p = currentPlayer();
         p.lastDrawnId = -1;
+        p.skipStreak = 0;
         drawNext(p);
     }
 
@@ -279,17 +298,38 @@ public class GameEngine {
         addLog("RISIKO für " + p.name + ": " + card.title(names) + " – " + card.text(names));
         rememberPrices();
         applyRisk(card);
+        resolveDebts();
         played++;
         recordHistory();
         checkReveal();
         setEvent("risk", "Risikokarte: " + card.title(names), card.text(names), card.c, endLines());
         if (checkEnd()) return;
-        drawNext(p);
+        if (p.bankrupt) {
+            nextTurn();
+            return;
+        }
+        phase = PHASE_RISKDONE; // erst wenn die Meldung weggetippt ist, gibt es die Ersatzkarte
+    }
+
+    /** Der Spieler hat die Risikomeldung gelesen: jetzt bekommt er die Ersatzkarte (evtl. wieder eine Risikokarte). */
+    public void ackRisk(int playerId) throws RuleException {
+        requireTurn(playerId);
+        if (!PHASE_RISKDONE.equals(phase)) throw new RuleException("Es gibt keine Risikomeldung zu bestätigen.");
+        drawNext(currentPlayer());
     }
 
     private void nextTurn() {
-        current = (current + 1) % players.size();
+        for (int k = 0; k < players.size(); k++) {
+            current = (current + 1) % players.size();
+            if (!players.get(current).bankrupt) break;
+        }
         startTurn();
+    }
+
+    public int activePlayers() {
+        int n = 0;
+        for (Player p : players) if (!p.bankrupt) n++;
+        return n;
     }
 
     private void requireTurn(int playerId) throws RuleException {
@@ -324,6 +364,7 @@ public class GameEngine {
         addLog(p.name + " spielt " + what);
         rememberPrices();
         applyNormal(card, target, split);
+        resolveDebts();
         played++;
         recordHistory();
         checkReveal();
@@ -368,6 +409,7 @@ public class GameEngine {
         if (PHASE_CHOOSE.equals(phase)) throw new RuleException("Du hast schon eine Karte gezogen und musst jetzt eine ausspielen.");
         if (!PHASE_DECIDE.equals(phase)) throw new RuleException("Du handelst bereits.");
         phase = PHASE_TRADE;
+        currentPlayer().skipStreak++;
         tradesThisTurn = 0;
         boughtThisTurn = 0;
         beginLines();
@@ -398,6 +440,9 @@ public class GameEngine {
                 throw new RuleException("Pro Zug darfst du höchstens " + cfg.maxBuy + " Aktien kaufen. Du kannst noch "
                         + (cfg.maxBuy - boughtThisTurn) + " kaufen.");
             if (cfg.bankShares > 0 && bank[company] < qty) throw new RuleException("Die Bank hat nur noch " + bank[company] + " Aktien von " + names[company] + ".");
+            if ((long) p.shares[company] + qty > MAX_SHARES)
+                throw new RuleException("Mehr als " + MAX_SHARES + " Aktien einer Firma kann man nicht besitzen.");
+            if ((long) qty * price > p.cash) throw new RuleException("Dein Geld reicht nicht. Du brauchst " + ((long) qty * price) + ", hast aber " + p.cash + ".");
             int cost = qty * price;
             if (cost > p.cash) throw new RuleException("Dein Geld reicht nicht. Du brauchst " + cost + ", hast aber " + p.cash + ".");
             p.cash -= cost;
@@ -410,7 +455,7 @@ public class GameEngine {
             int n = -qty;
             if (p.shares[company] < n) throw new RuleException("Du hast nur " + p.shares[company] + " Aktien von " + names[company] + ".");
             int gain = n * price;
-            p.cash += gain;
+            addCash(p, gain);
             p.shares[company] -= n;
             bank[company] += n;
             tradesThisTurn++;
@@ -434,6 +479,11 @@ public class GameEngine {
     }
 
     private boolean checkEnd() {
+        if (players.size() > 1 && activePlayers() <= 1) {
+            addLog(activePlayers() == 1 ? "Nur noch ein Spieler ist im Spiel." : "Alle Spieler sind bankrott.");
+            finish();
+            return true;
+        }
         if (played >= cfg.cardLimit) {
             addLog("Die vereinbarte Anzahl von " + cfg.cardLimit + " Karten ist erreicht.");
             finish();
@@ -452,10 +502,10 @@ public class GameEngine {
     }
 
     private void finish() {
-        while (!debts.isEmpty()) giveBackDebt(debts.remove(0));
+        while (!debts.isEmpty()) autoSettle(debts.get(0));
         phase = PHASE_OVER;
         Player best = null;
-        for (Player p : players) if (best == null || p.wealth(prices) > best.wealth(prices)) best = p;
+        for (Player p : players) if (!p.bankrupt && (best == null || p.wealth(prices) > best.wealth(prices))) best = p;
         addLog("Spielende! Alle Aktien werden zum aktuellen Kurs bewertet.");
         if (best != null) addLog("Sieger: " + best.name + " mit " + best.wealth(prices));
         List<String> lines = pendingLines != null ? endLines() : new ArrayList<String>();
@@ -506,7 +556,7 @@ public class GameEngine {
                 for (Player p : players) {
                     if (p.shares[card.c] > 0) {
                         int pay = p.shares[card.c] * card.a;
-                        p.cash += pay;
+                        addCash(p, pay);
                         addPrivate(p.id, "  " + p.name + " erhält " + pay + " Dividende");
                     }
                 }
@@ -530,7 +580,7 @@ public class GameEngine {
             for (Player p : players) {
                 if (p.shares[c] > 0) {
                     int pay = p.shares[c] * excess;
-                    p.cash += pay;
+                    addCash(p, pay);
                     addPrivate(p.id, "    " + p.name + " erhält " + pay);
                 }
             }
@@ -544,27 +594,114 @@ public class GameEngine {
         prices[c] = np;
     }
 
-    /** Aktionär zahlt amount pro Aktie. Was er nicht bezahlen kann, geht als Aktien an die Bank zurück. */
+    /**
+     * Aktionär zahlt amount pro Aktie. Reicht das Geld nicht, entsteht eine offene Zahlung: Der Spieler muss
+     * andere (nicht nachschusspflichtige) Aktien verkaufen. Reicht auch das nicht, ist er bankrott (siehe resolveDebts).
+     */
     private void charge(Player p, int c, int amount, String why) {
+        if (p.bankrupt) return;
         int n = p.shares[c];
         if (n <= 0) return;
         int cost = n * amount;
         if (p.cash >= cost) {
             p.cash -= cost;
             addPrivate(p.id, "    " + p.name + " zahlt " + cost + " (" + why + ")");
-        } else if (cfg.forcedSale && otherValue(p, c) >= cost - p.cash) {
-            int owed = cost - p.cash;
-            debts.add(new Debt(p.id, c, owed, p.cash, amount, why));
-            addPrivate(p.id, "    " + p.name + " zahlt " + p.cash + ", es fehlen " + owed + " – Notverkauf anderer Aktien (" + why + ")");
-            p.cash = 0;
-        } else {
-            int affordable = p.cash / amount;
-            int back = n - affordable;
-            p.cash -= affordable * amount;
-            p.shares[c] = affordable;
-            bank[c] += back;
-            addPrivate(p.id, "    " + p.name + " zahlt " + (affordable * amount) + " und gibt " + back + " Aktien zurück (" + why + ")");
+            return;
         }
+        int pay = p.cash;
+        p.cash = 0;
+        Debt d = debtOf(p.id);
+        if (d == null) {
+            d = new Debt(p.id);
+            debts.add(d);
+        }
+        d.owed += cost - pay;
+        d.locked[c] = true;
+        String w = why + " " + names[c];
+        if (!d.why.contains(w)) d.why = d.why.isEmpty() ? w : d.why + ", " + w;
+        addPrivate(p.id, "    " + p.name + " zahlt " + pay + ", es fehlen noch " + (cost - pay) + " (" + why + ")");
+    }
+
+    /** Wert der Aktien, die zum Begleichen verkauft werden dürfen. */
+    public int sellableValue(Player p, Debt d) {
+        int v = 0;
+        for (int i = 0; i < 4; i++) if (!d.locked[i]) v += p.shares[i] * prices[i];
+        return v;
+    }
+
+    /** Nach einer Kursänderung: Zahlungen mit neuem Guthaben verrechnen, Bankrott feststellen. */
+    private void resolveDebts() {
+        for (Debt d : new ArrayList<>(debts)) {
+            Player p = player(d.playerId);
+            int pay = Math.min(p.cash, d.owed);
+            p.cash -= pay;
+            d.owed -= pay;
+            if (d.owed <= 0) {
+                debts.remove(d);
+                continue;
+            }
+            if (sellableValue(p, d) < d.owed) {
+                debts.remove(d);
+                goBankrupt(p, d.why);
+            } else {
+                addLog(cfg.secrecy > 0 ? "  Ein Spieler muss Aktien verkaufen, um eine Zahlung zu begleichen."
+                        : "  " + p.name + " muss andere Aktien verkaufen, um " + d.owed + " zu bezahlen.");
+            }
+        }
+    }
+
+    private void goBankrupt(Player p, String why) {
+        p.bankrupt = true;
+        for (int i = 0; i < 4; i++) {
+            bank[i] += p.shares[i];
+            p.shares[i] = 0;
+        }
+        p.cash = 0;
+        p.hand.clear();
+        newlyBankrupt.add(p.name);
+        addLog("💥 " + p.name + " ist bankrott (" + why + ") – für " + p.name + " ist das Spiel beendet.");
+    }
+
+    /** Am Spielende: offene Zahlung automatisch mit möglichst wenigen Verkäufen begleichen. */
+    private void autoSettle(Debt d) {
+        Player p = player(d.playerId);
+        int[] sell = minimalSale(p, d);
+        try {
+            if (sell != null) {
+                settleDebt(p.id, sell);
+                return;
+            }
+        } catch (RuleException ignored) {
+        }
+        debts.remove(d);
+        goBankrupt(p, d.why);
+    }
+
+    /** Teuerste erlaubte Aktien zuerst, danach Überflüssiges wieder herausnehmen. null = reicht nicht. */
+    public int[] minimalSale(Player p, Debt d) {
+        int[] sell = new int[4];
+        int val = 0;
+        while (val < d.owed) {
+            int best = -1;
+            for (int i = 0; i < 4; i++) {
+                if (!d.locked[i] && p.shares[i] - sell[i] > 0 && (best < 0 || prices[i] > prices[best])) best = i;
+            }
+            if (best < 0) return null;
+            sell[best]++;
+            val += prices[best];
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (int i = 0; i < 4; i++) {
+                if (sell[i] > 0 && val - prices[i] >= d.owed) {
+                    sell[i]--;
+                    val -= prices[i];
+                    changed = true;
+                }
+            }
+        }
+        return sell;
     }
 
     private void recordHistory() {
@@ -575,12 +712,6 @@ public class GameEngine {
         }
         history.add(row);
         priceHistory.add(prices.clone());
-    }
-
-    private int otherValue(Player p, int c) {
-        int v = 0;
-        for (int i = 0; i < 4; i++) if (i != c) v += p.shares[i] * prices[i];
-        return v;
     }
 
     public Debt debtOf(int playerId) {
@@ -597,7 +728,7 @@ public class GameEngine {
         int value = 0, minPrice = Integer.MAX_VALUE;
         for (int i = 0; i < 4; i++) {
             if (sell[i] < 0 || sell[i] > p.shares[i]) throw new RuleException("So viele Aktien hast du nicht.");
-            if (i == d.company && sell[i] > 0) throw new RuleException("Verkaufe Aktien der anderen Firmen.");
+            if (d.locked[i] && sell[i] > 0) throw new RuleException("Nachschusspflichtige Aktien darfst du nicht verkaufen – verkaufe Aktien der anderen Firmen.");
             if (sell[i] > 0) {
                 value += sell[i] * prices[i];
                 minPrice = Math.min(minPrice, prices[i]);
@@ -615,34 +746,11 @@ public class GameEngine {
             if (b.length() > 0) b.append(", ");
             b.append(sell[i]).append(" × ").append(names[i]).append(" zu ").append(prices[i]);
         }
-        p.cash += value - d.owed;
+        addCash(p, value - d.owed);
         addPrivate(p.id, p.name + " verkauft im Notverkauf " + b + " (= " + value + "), bezahlt " + d.owed
                 + ", Rest " + (value - d.owed) + " bleibt im Guthaben.");
         addLog(cfg.secrecy > 0 ? "Ein Notverkauf wurde abgeschlossen." : p.name + " hat die Zahlung durch Notverkauf beglichen.");
         setEvent("info", "Notverkauf erledigt", "Das Spiel geht weiter.", -1, endLines());
-    }
-
-    /** Statt zu verkaufen: Aktien, die nicht bezahlt werden können, an die Bank zurückgeben. */
-    public void giveBack(int playerId) throws RuleException {
-        Debt d = debtOf(playerId);
-        if (d == null) throw new RuleException("Du hast keine offene Zahlung.");
-        debts.remove(d);
-        beginLines();
-        giveBackDebt(d);
-        setEvent("info", "Zahlung erledigt", "Das Spiel geht weiter.", -1, endLines());
-    }
-
-    private void giveBackDebt(Debt d) {
-        Player p = player(d.playerId);
-        p.cash += d.cashBefore;
-        int n = p.shares[d.company];
-        int affordable = Math.min(n, p.cash / d.amount);
-        int back = n - affordable;
-        p.cash -= affordable * d.amount;
-        p.shares[d.company] = affordable;
-        bank[d.company] += back;
-        addPrivate(p.id, "    " + p.name + " zahlt " + (affordable * d.amount) + " und gibt " + back + " Aktien von "
-                + names[d.company] + " zurück (" + d.why + ")");
     }
 
     // ------------------------------------------------------------------ Protokoll & Ereignisse
@@ -697,6 +805,10 @@ public class GameEngine {
 
     private void setEvent(String kind, String title, String text, int company, List<String> lines) {
         eventSeq++;
+        StringBuilder nb = new StringBuilder();
+        for (String n : newlyBankrupt) nb.append(nb.length() > 0 ? ", " : "").append(n);
+        eventBankrupt = nb.toString();
+        newlyBankrupt.clear();
         eventKind = kind;
         eventTitle = title;
         eventText = text;
@@ -733,7 +845,10 @@ public class GameEngine {
             o.put("own", own);
             o.put("name", own || cfg.secrecy == 0 ? dp.name : "Ein Spieler");
             if (own) {
-                o.put("company", d.company);
+                o.put("company", d.firstLocked());
+                JSONArray lk = new JSONArray();
+                for (int i = 0; i < 4; i++) lk.put(d.locked[i]);
+                o.put("locked", lk);
                 o.put("owed", d.owed);
                 o.put("why", d.why);
             }
@@ -767,6 +882,7 @@ public class GameEngine {
             o.put("handCount", p.hand.size());
             o.put("local", own);
             o.put("bot", Bot.isBot(p.device));
+            o.put("bankrupt", p.bankrupt);
             JSONArray sh = new JSONArray();
             if (!secret || own) {
                 o.put("cash", p.cash);
@@ -847,6 +963,7 @@ public class GameEngine {
         ev.put("title", eventTitle);
         ev.put("text", eventText);
         ev.put("company", eventCompany);
+        ev.put("bankrupt", eventBankrupt);
         JSONArray el = new JSONArray();
         for (String e : eventLines) {
             String t = visible(e, device);

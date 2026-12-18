@@ -58,6 +58,9 @@ public final class Bot {
                 case GameEngine.PHASE_RISK:
                     e.revealRisk(pid);
                     return true;
+                case GameEngine.PHASE_RISKDONE:
+                    e.ackRisk(pid);
+                    return true;
                 case GameEngine.PHASE_DECIDE:
                     if (wantsToTrade(e, p, smart, rnd)) e.skip(pid);
                     else e.draw(pid);
@@ -90,7 +93,7 @@ public final class Bot {
                     Card c = p.hand.get(0);
                     e.playCard(pid, c.id, c.needsTarget() ? (c.c + 1) % 4 : -1);
                 } else if (GameEngine.PHASE_DECIDE.equals(e.phase)) e.draw(pid);
-                else if (!e.debts.isEmpty()) e.giveBack(pid);
+                else if (GameEngine.PHASE_RISKDONE.equals(e.phase)) e.ackRisk(pid);
             } catch (GameEngine.RuleException ignored) {
             }
             return true;
@@ -187,6 +190,7 @@ public final class Bot {
         int held = 0;
         for (int i = 0; i < 4; i++) held += p.shares[i];
         boolean canBuy = p.cash >= minPrice;
+        if (p.skipStreak >= 2 && !p.hand.isEmpty()) return false; // nicht ewig nur handeln
         if (held == 0) return canBuy;
         if (p.hand.isEmpty()) return true;
         if (!smart) return rnd.nextInt(10) < (canBuy ? 3 : 1);
@@ -254,6 +258,7 @@ public final class Bot {
             int qty = Math.min(part, p.cash) / e.prices[c];
             if (e.cfg.maxBuy > 0) qty = Math.min(qty, e.cfg.maxBuy - e.boughtThisTurn);
             if (e.cfg.bankShares > 0) qty = Math.min(qty, e.bank[c]);
+            qty = Math.min(qty, GameEngine.MAX_SHARES - p.shares[c]);
             if (qty > 0) e.trade(p.id, c, qty);
         }
     }
@@ -273,32 +278,8 @@ public final class Bot {
     // ------------------------------------------------------------------ Notverkauf
 
     private static void settle(GameEngine e, GameEngine.Player p, GameEngine.Debt d) throws GameEngine.RuleException {
-        // Teuerste Aktien zuerst verkaufen, bis die Schuld gedeckt ist (so wenige Aktien wie möglich)
-        int[] sell = new int[4];
-        int val = 0;
-        while (val < d.owed) {
-            int best = -1;
-            for (int i = 0; i < 4; i++) {
-                if (i != d.company && p.shares[i] - sell[i] > 0 && (best < 0 || e.prices[i] > e.prices[best])) best = i;
-            }
-            if (best < 0) break;
-            sell[best]++;
-            val += e.prices[best];
-        }
-        // Überflüssige Verkäufe wieder herausnehmen (billigste zuerst)
-        for (int i = 0; i < 4; i++) {
-            while (sell[i] > 0 && val - e.prices[i] >= d.owed) {
-                sell[i]--;
-                val -= e.prices[i];
-            }
-        }
-        if (val >= d.owed) {
-            try {
-                e.settleDebt(p.id, sell);
-                return;
-            } catch (GameEngine.RuleException ignored) {
-            }
-        }
-        e.giveBack(p.id);
+        int[] sell = e.minimalSale(p, d);
+        if (sell == null) throw new GameEngine.RuleException("Notverkauf reicht nicht");
+        e.settleDebt(p.id, sell);
     }
 }

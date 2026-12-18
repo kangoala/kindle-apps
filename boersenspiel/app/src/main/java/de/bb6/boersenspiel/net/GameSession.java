@@ -311,8 +311,8 @@ public class GameSession {
                     case "unskip":
                         engine.unskip(pid);
                         break;
-                    case "giveback":
-                        engine.giveBack(pid);
+                    case "ack":
+                        engine.ackRisk(pid);
                         break;
                     case "settle": {
                         JSONArray sl = a.optJSONArray("sell");
@@ -386,7 +386,8 @@ public class GameSession {
             no = stateNo;
             botScheduled = no;
             // Etwas Zeit, damit die Menschen sehen, was passiert
-            wait = GameEngine.PHASE_RISK.equals(engine.phase) ? 3200
+            wait = GameEngine.PHASE_RISKDONE.equals(engine.phase) ? 5000
+                    : GameEngine.PHASE_RISK.equals(engine.phase) ? 3200
                     : GameEngine.PHASE_DECIDE.equals(engine.phase) ? 2200 : 1700;
         }
         final long w = wait;

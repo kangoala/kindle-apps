@@ -355,7 +355,8 @@ public class GameScreen {
             name.setEllipsize(TextUtils.TruncateAt.END);
             line1.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             int wealth = p.optInt("wealth", -1);
-            line1.addView(Ui.text(a, wealth >= 0 ? Ui.money(wealth) : "geheim", 15, wealth >= 0 ? Ui.TEXT : Ui.MUTED, true));
+            if (p.optBoolean("bankrupt")) line1.addView(Ui.text(a, "💥 bankrott", 15, Ui.DOWN, true));
+            else line1.addView(Ui.text(a, wealth >= 0 ? Ui.money(wealth) : "geheim", 15, wealth >= 0 ? Ui.TEXT : Ui.MUTED, true));
             box.addView(line1);
             LinearLayout line2 = Ui.hbox(a);
             int cashV = p.optInt("cash", -1);
@@ -539,6 +540,28 @@ public class GameScreen {
             }
             return;
         }
+        if ("RISKDONE".equals(phase)) {
+            JSONObject cur = playerById(view.optInt("current"));
+            if (myTurn && shown != null) {
+                hintLabel.setText("Lies die Risikomeldung in Ruhe. Tippe sie an (oder hier), dann bekommst du deine Ersatzkarte.");
+                Button ok = Ui.button(a, "Risikomeldung gelesen – weiter", Ui.RISK);
+                ok.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        removeBanner();
+                        act("ack", null);
+                    }
+                });
+                actionBox.addView(ok, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+            } else {
+                hintLabel.setText("⚠ Risikokarte für " + (cur != null ? cur.optString("name") : "") + ".\nEs geht weiter, sobald die Meldung gelesen ist.");
+            }
+            return;
+        }
+        if (shown != null && shown.optBoolean("bankrupt")) {
+            hintLabel.setText("💥 " + shown.optString("name") + " ist bankrott – für dich ist das Spiel beendet. Die anderen spielen weiter.");
+            return;
+        }
         if (!myTurn || shown == null) {
             JSONObject cur = playerById(view.optInt("current"));
             hintLabel.setText("OVER".equals(phase) ? "Das Spiel ist beendet."
@@ -645,8 +668,10 @@ public class GameScreen {
     /** Notverkauf: Der Spieler wählt, welche anderen Aktien er verkauft, um die Zahlung zu begleichen. */
     private void showDebtDialog(final JSONObject debt, final String[] names, final int[] prices) {
         final int pid = debt.optInt("pid");
-        final int company = debt.optInt("company");
         final int owed = debt.optInt("owed");
+        final boolean[] locked = new boolean[4];
+        JSONArray lk = debt.optJSONArray("locked");
+        for (int i = 0; i < 4; i++) locked[i] = lk != null ? lk.optBoolean(i) : i == debt.optInt("company");
         JSONObject p = playerById(pid);
         if (p == null) return;
         JSONArray sh = p.optJSONArray("shares");
@@ -656,8 +681,8 @@ public class GameScreen {
         LinearLayout box = Ui.vbox(a);
         box.setBackgroundColor(Ui.BG);
         box.setPadding(dp(16), dp(12), dp(16), dp(12));
-        box.addView(Ui.text(a, p.optString("name") + ": Dir fehlen " + Ui.money(owed) + " (" + debt.optString("why") + " bei " + names[company] + ").", 18, Ui.GOLD, true));
-        box.addView(Ui.text(a, "Wähle, welche deiner anderen Aktien du zum aktuellen Kurs verkaufst. Du darfst nur so viele verkaufen, wie zum Bezahlen nötig sind – ein Überschuss bleibt dein Guthaben.", 15, Ui.TEXT, false));
+        box.addView(Ui.text(a, p.optString("name") + ": Dir fehlen " + Ui.money(owed) + " (" + debt.optString("why") + ").", 18, Ui.GOLD, true));
+        box.addView(Ui.text(a, "Wähle, welche deiner anderen Aktien du zum aktuellen Kurs verkaufst (nicht die nachschusspflichtigen). Du darfst nur so viele verkaufen, wie zum Bezahlen nötig sind – ein Überschuss bleibt dein Guthaben.", 15, Ui.TEXT, false));
         final TextView sum = Ui.text(a, "", 17, Ui.GOLD, true);
         final TextView[] vals = new TextView[4];
         final Runnable refresh = new Runnable() {
@@ -679,7 +704,7 @@ public class GameScreen {
             }
         };
         for (int i = 0; i < 4; i++) {
-            if (i == company || own[i] <= 0) continue;
+            if (locked[i] || own[i] <= 0) continue;
             final int idx = i;
             LinearLayout row = Ui.hbox(a);
             row.setBackground(Ui.round(Ui.PANEL, dp(10)));
@@ -732,23 +757,9 @@ public class GameScreen {
                         session.act(o);
                     }
                 })
-                .setNeutralButton("Stattdessen Aktien zurückgeben", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int w) {
-                        JSONObject o = new JSONObject();
-                        try {
-                            o.put("a", "giveback");
-                            o.put("pid", pid);
-                        } catch (JSONException ignored) {
-                        }
-                        session.act(o);
-                    }
-                })
                 .show();
         debtDialog.getButton(AlertDialog.BUTTON_POSITIVE).setAllCaps(false);
-        debtDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setAllCaps(false);
         debtDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextSize(17);
-        debtDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextSize(15);
         refresh.run();
     }
 
@@ -1116,10 +1127,12 @@ public class GameScreen {
     }
 
     /** Fenster zum Kaufen und Verkaufen. */
+    private final int[] tradeQty = {1, 1, 1, 1};
+
     private class TradePanel {
         final LinearLayout root = Ui.vbox(a);
         final TextView cashLabel;
-        final int[] qty = {1, 1, 1, 1};
+        final int[] qty = tradeQty; // bleibt auch nach einem Kauf/Verkauf stehen
         final TextView[] qtyLabel = new TextView[4];
         final TextView[] info = new TextView[4];
         final Button[] buy = new Button[4];
@@ -1171,7 +1184,7 @@ public class GameScreen {
                 plus5.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        qty[c] = qty[c] + 5;
+                        qty[c] = (qty[c] / 5 + 1) * 5; // 1 → 5 → 10 → 15 …
                         refreshRow(c);
                     }
                 });
@@ -1194,7 +1207,7 @@ public class GameScreen {
                 row.addView(sell[i], Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), dp(6), 0, 0, 0));
                 root.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
             }
-            TextView hint = Ui.text(a, "Tipp: Mit „+“ und „+5“ die Stückzahl wählen. Du kannst beliebig oft kaufen und verkaufen, bis du den Zug beendest.", 13, Ui.MUTED, false);
+            TextView hint = Ui.text(a, "Tipp: Mit „+“ und „+5“ die Stückzahl wählen (+5 springt auf 5, 10, 15 …). Die Stückzahl bleibt stehen – du kannst also mehrmals hintereinander kaufen oder verkaufen, bis du den Zug beendest.", 13, Ui.MUTED, false);
             root.addView(hint, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
         }
 
@@ -1230,7 +1243,6 @@ public class GameScreen {
             } catch (JSONException ignored) {
             }
             act("trade", o);
-            qty[c] = 1;
         }
     }
 
@@ -1252,21 +1264,37 @@ public class GameScreen {
                 box.addView(Ui.text(a, lines.optString(i), 14, Color.WHITE, false));
             }
         }
-        box.addView(Ui.text(a, "(antippen zum Schließen)", 12, risk ? Color.WHITE : Ui.MUTED, false));
+        final String bankrupt = ev.optString("bankrupt", "");
+        if (!bankrupt.isEmpty()) {
+            TextView bt = Ui.text(a, "💥 Bankrott: " + bankrupt + " – das Spiel ist für "
+                    + (bankrupt.contains(",") ? "sie" : bankrupt) + " beendet. Die anderen spielen weiter.", 17, Color.WHITE, true);
+            bt.setBackground(Ui.round(Color.parseColor("#7A1010"), dp(8)));
+            bt.setPadding(dp(8), dp(6), dp(8), dp(6));
+            box.addView(bt, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+        }
+        final boolean riskDone = "risk".equals(kind);
+        final boolean sticky = riskDone || !bankrupt.isEmpty();
+        box.addView(Ui.text(a, riskDone ? "(antippen zum Schließen – danach geht es weiter)" : "(antippen zum Schließen)", 12,
+                risk ? Color.WHITE : Ui.MUTED, false));
         box.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 removeBanner();
+                // Der ziehende Spieler bestätigt damit die Risikomeldung → erst jetzt kommt die Ersatzkarte
+                if (riskDone && view != null && "RISKDONE".equals(view.optString("phase")) && myTurn() && shownPlayer() != null)
+                    act("ack", null);
             }
         });
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(560), -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-        p.topMargin = dp(60);
+        // unten links über den Handkarten, damit die Kurstafel frei bleibt
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(600), -2, Gravity.LEFT | Gravity.BOTTOM);
+        p.leftMargin = dp(10);
+        p.bottomMargin = dp(10);
         overlay.addView(box, p);
         banner = box;
         box.setAlpha(0f);
         box.animate().alpha(1f).setDuration(250).start();
         handler.removeCallbacks(hideBanner);
-        handler.postDelayed(hideBanner, risk ? 9000 : 4500);
+        if (!sticky) handler.postDelayed(hideBanner, risk ? 9000 : 6000);
     }
 
     private void removeBanner() {
@@ -1325,6 +1353,8 @@ public class GameScreen {
         Collections.sort(ps, new Comparator<JSONObject>() {
             @Override
             public int compare(JSONObject x, JSONObject y) {
+                boolean bx = x.optBoolean("bankrupt"), by = y.optBoolean("bankrupt");
+                if (bx != by) return bx ? 1 : -1;
                 return y.optInt("wealth") - x.optInt("wealth");
             }
         });
@@ -1335,10 +1365,12 @@ public class GameScreen {
             int wealth = p.optInt("wealth");
             LinearLayout row = Ui.hbox(a);
             row.setPadding(0, dp(6), 0, dp(6));
-            TextView place = Ui.text(a, rank == 1 ? "🥇" : rank == 2 ? "🥈" : rank == 3 ? "🥉" : rank + ".", 22, Ui.TEXT, true);
+            boolean broke = p.optBoolean("bankrupt");
+            TextView place = Ui.text(a, broke ? "💥" : rank == 1 ? "🥇" : rank == 2 ? "🥈" : rank == 3 ? "🥉" : rank + ".", 22, Ui.TEXT, true);
             row.addView(place, new LinearLayout.LayoutParams(dp(50), -2));
             row.addView(Ui.text(a, p.optString("name"), 20, rank == 1 ? Ui.GOLD : Ui.TEXT, true), new LinearLayout.LayoutParams(dp(200), -2));
-            row.addView(Ui.text(a, "Geld " + Ui.money(cash) + "  ·  Aktien " + Ui.money(wealth - cash), 15, Ui.MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(Ui.text(a, broke ? "bankrott – ausgeschieden" : "Geld " + Ui.money(cash) + "  ·  Aktien " + Ui.money(wealth - cash), 15,
+                    broke ? Ui.DOWN : Ui.MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
             TextView total = Ui.text(a, Ui.money(wealth), 20, Ui.TEXT, true);
             total.setGravity(Gravity.END);
             row.addView(total, new LinearLayout.LayoutParams(dp(130), -2));

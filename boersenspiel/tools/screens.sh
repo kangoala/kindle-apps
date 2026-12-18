@@ -24,10 +24,10 @@ shot 05_lobby 6
 tap "Spiel starten"; shot 06_spiel 3
 for i in 1 2 3; do
   tap "Karte ziehen &"; shot 07a_gezogen_$i 2
-  tap "Risikokarte aufdecken"; sleep 1
+  tap "Risikokarte aufdecken"; sleep 1; tap "gelesen"; sleep 1; tap "Risikokarte aufdecken"; sleep 1; tap "gelesen"; sleep 1
   tap "Spielkarte"; shot 07_karte_gewaehlt_$i 1
   tap "Karte ausspielen" ; tap "Firma wählen"; shot 08_auswahl_$i 1
-  tap "Chemie Union:"; tap "Hansa Bank:"; shot 09_nach_zug_$i 2
+  tap "Salamander:"; tap "Commerzbank:"; shot 09_nach_zug_$i 2
   sleep 9; shot 10_bot_zug_$i 1
   tap "OK"
 done
@@ -38,7 +38,7 @@ tap "Menü"; shot 14_menue 1
 tap "Spiel jetzt"; tap "Ja, beenden"; shot 15_spielende 3
 tap "Auswertung"; shot 15a_auswertung_vermoegen 2
 tap "Aktien von Anna"; shot 15b_aktien_anna 1
-tap "Aktionäre Nordöl"; shot 15c_aktionaere 1
+tap "Aktionäre BP"; shot 15c_aktionaere 1
 tap "Kurse"; shot 15d_kurse 1
 
 # Mehrere Spieler an einem Tablet
@@ -49,9 +49,10 @@ tap "Verzichten &"; shot 18_verzichtet 2
 tap "Doch Karte spielen"; shot 19_zurueck 2
 tap "Karte ziehen &"; shot 20_gezogen 2
 tap "Risikokarte aufdecken"; shot 20b_risiko 2
+tap "gelesen"; sleep 1
 tap "Spielkarte Kurs"; shot 21_kurskarte 1
 tap "Firma wählen"; shot 22_gegenbewegung 2
-tap "Sohlen AG:"; tap "Hansa Bank:"; shot 23_gespielt 2
+tap "Bayer:"; tap "Commerzbank:"; shot 23_gespielt 2
 
 # Gegen Computer-Mitspieler
 adb shell am force-stop $PKG
