@@ -21,12 +21,15 @@ public class Bot {
             int best = -1; double bv = -1;
             for (int i = 0; i < mk.length(); i++) {
                 JSONObject c = mk.getJSONObject(i);
+                if (cfg.optBoolean("tons") && c.optInt("amount") > self.optInt("capacity")) continue;
                 double val = c.getInt("pay") / (double) (dist[c.getInt("from")] + map.cityDist[c.getInt("from")][c.getInt("to")] + 1);
                 if (val > bv) { bv = val; best = c.getInt("id"); }
             }
-            act.put("a", "take");
-            act.put("contract", best);
-            return act;
+            if (best >= 0) {
+                act.put("a", "take");
+                act.put("contract", best);
+                return act;
+            }
         }
         if ("START".equals(phase)) { act.put("a", "roll"); return act; }
         if ("DONE".equals(phase)) { act.put("a", "end"); return act; }
@@ -34,10 +37,11 @@ public class Bot {
             int die = v.getInt("die");
             int goal = -1, gd = Integer.MAX_VALUE;
             int[] dist = map.distances(pos);
-            boolean full = self.getInt("loaded") >= cfg.getInt("capacity");
+            boolean tons = cfg.optBoolean("tons");
+            int load = self.optInt("load"), cap = self.optInt("capacity", cfg.getInt("capacity"));
             for (int i = 0; i < cs.length(); i++) {
                 JSONObject c = cs.getJSONObject(i);
-                if (full && c.getInt("state") != 2) continue;
+                if (c.getInt("state") != 2 && load + (tons ? c.optInt("amount") : 1) > cap) continue;
                 int t = c.getInt("state") == 2 ? c.getInt("to") : c.getInt("from");
                 if (dist[t] < gd) { gd = dist[t]; goal = t; }
             }

@@ -15,6 +15,10 @@ public class GameConfig {
     public boolean events = true;    // Ereignisfelder im Spiel
     public boolean secret = true;    // Aufträge der anderen geheim
     public int bots = 0;             // Computer-Mitspieler
+    public boolean tons = true;      // Ladungsmenge in Tonnen statt Anzahl Ladungen
+    public int truckTons = 20;       // Kapazität des Lkw in Tonnen (nur bei tons)
+    public int trailerPrice = 2000;    // Preis eines Anhängers (0 = keine Anhänger)
+    public int trailerTons = 12;     // zusätzliche Tonnen durch den Anhänger (ohne tons: +1 Ladung)
     public boolean botSmart = false; // Computer „schlau“ (sonst „gemütlich“)
 
     public JSONObject toJson() throws JSONException {
@@ -29,6 +33,10 @@ public class GameConfig {
         o.put("events", events);
         o.put("secret", secret);
         o.put("bots", bots);
+        o.put("tons", tons);
+        o.put("truckTons", truckTons);
+        o.put("trailerPrice", trailerPrice);
+        o.put("trailerTons", trailerTons);
         o.put("botSmart", botSmart);
         return o;
     }
@@ -46,6 +54,10 @@ public class GameConfig {
         g.events = o.optBoolean("events", g.events);
         g.secret = o.optBoolean("secret", g.secret);
         g.bots = o.optInt("bots", g.bots);
+        g.tons = o.optBoolean("tons", g.tons);
+        g.truckTons = o.optInt("truckTons", g.truckTons);
+        g.trailerPrice = o.optInt("trailerPrice", g.trailerPrice);
+        g.trailerTons = o.optInt("trailerTons", g.trailerTons);
         g.botSmart = o.optBoolean("botSmart", g.botSmart);
         g.sanitize();
         return g;
@@ -54,11 +66,21 @@ public class GameConfig {
     public void sanitize() {
         if (rounds <= 0 && target <= 0) rounds = 20;
         capacity = Math.max(1, Math.min(4, capacity));
-        maxContracts = Math.max(capacity, Math.min(6, maxContracts));
+        maxContracts = Math.max(tons ? 1 : capacity, Math.min(6, maxContracts));
+        truckTons = Math.max(4, Math.min(60, truckTons));
+        trailerTons = Math.max(2, Math.min(40, trailerTons));
+        trailerPrice = Math.max(0, trailerPrice);
         fuel = Math.max(0, fuel);
         ferryFee = Math.max(0, ferryFee);
         startCash = Math.max(0, startCash);
         bots = Math.max(0, Math.min(5, bots));
+    }
+
+    /** Kurzbeschreibung der Ladung, z. B. „20 t“ oder „2 Ladungen“. */
+    public String capacityText(boolean trailer) {
+        if (tons) return (truckTons + (trailer ? trailerTons : 0)) + " t";
+        int n = capacity + (trailer ? 1 : 0);
+        return n + (n == 1 ? " Ladung" : " Ladungen");
     }
 
     public String endText() {

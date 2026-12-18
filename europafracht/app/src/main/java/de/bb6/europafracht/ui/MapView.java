@@ -139,6 +139,7 @@ public class MapView extends View {
                 animStart = SystemClock.uptimeMillis();
             }
         }
+        updateZoomTarget();
         invalidate();
     }
 
@@ -169,13 +170,114 @@ public class MapView extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
-        scale = Math.min(w / map.width, h / map.height);
-        ox = (w - map.width * scale) / 2;
-        oy = (h - map.height * scale) / 2;
+        baseScale = Math.min(w / map.width, h / map.height);
+        baseOx = (w - map.width * baseScale) / 2;
+        baseOy = (h - map.height * baseScale) / 2;
+        scale = fromScale = toScale = baseScale;
+        ox = fromOx = toOx = baseOx;
+        oy = fromOy = toOy = baseOy;
+        zoomKey = "";
+        updateZoomTarget();
+    }
+
+    // ---------------------------------------------------------------- Zoom auf die erreichbaren Felder
+
+    private float baseScale = 1, baseOx, baseOy;
+    private float fromScale = 1, fromOx, fromOy, toScale = 1, toOx, toOy;
+    private long zoomStart = 0;
+    private static final long ZOOM_MS = 450;
+    private boolean autoZoom = true;
+    private String zoomKey = "";
+
+    public void setAutoZoom(boolean on) {
+        autoZoom = on;
+        zoomKey = "";
+        updateZoomTarget();
+    }
+
+    public boolean autoZoom() {
+        return autoZoom;
+    }
+
+    /** Neues Ziel für den Bildausschnitt: beim Fahren so nah wie möglich an alle erreichbaren Felder. */
+    private void updateZoomTarget() {
+        int w = getWidth(), h = getHeight();
+        if (w == 0 || h == 0) return;
+        float ns = baseScale, nox = baseOx, noy = baseOy;
+        String key = "full";
+        if (autoZoom && canMove && !reach.isEmpty()) {
+            float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+            StringBuilder k = new StringBuilder("z");
+            for (int n : reach) {
+                x0 = Math.min(x0, map.x[n]);
+                x1 = Math.max(x1, map.x[n]);
+                y0 = Math.min(y0, map.y[n]);
+                y1 = Math.max(y1, map.y[n]);
+                k.append(',').append(n);
+            }
+            key = k.toString();
+            float pad = 0.9f;
+            x0 -= pad;
+            x1 += pad;
+            y0 -= pad;
+            y1 += pad * 1.3f; // unten Platz für Auftrags-Markierungen
+            float minW = 4.5f;
+            if (x1 - x0 < minW) {
+                float cx = (x0 + x1) / 2;
+                x0 = cx - minW / 2;
+                x1 = cx + minW / 2;
+            }
+            if (y1 - y0 < minW) {
+                float cy = (y0 + y1) / 2;
+                y0 = cy - minW / 2;
+                y1 = cy + minW / 2;
+            }
+            ns = Math.min(w / (x1 - x0), h / (y1 - y0));
+            ns = Math.max(baseScale, Math.min(ns, baseScale * 6));
+            float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+            nox = w / 2f - cx * ns;
+            noy = h / 2f - cy * ns;
+            // nicht über den Kartenrand hinaus schieben
+            float mw = map.width * ns, mh = map.height * ns;
+            nox = mw > w ? Math.max(w - mw, Math.min(0, nox)) : (w - mw) / 2;
+            noy = mh > h ? Math.max(h - mh, Math.min(0, noy)) : (h - mh) / 2;
+        }
+        if (key.equals(zoomKey)) return;
+        zoomKey = key;
+        fromScale = scale;
+        fromOx = ox;
+        fromOy = oy;
+        toScale = ns;
+        toOx = nox;
+        toOy = noy;
+        zoomStart = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    /** Berechnet den aktuellen Ausschnitt (sanfter Übergang). Gibt true zurück, solange er sich noch bewegt. */
+    private boolean stepZoom() {
+        float t = (SystemClock.uptimeMillis() - zoomStart) / (float) ZOOM_MS;
+        if (t >= 1) {
+            scale = toScale;
+            ox = toOx;
+            oy = toOy;
+            return false;
+        }
+        float e = t * t * (3 - 2 * t);
+        // in Kartenkoordinaten des Bildmittelpunkts interpolieren, damit es ruhig wirkt
+        scale = fromScale + (toScale - fromScale) * e;
+        float w2 = getWidth() / 2f, h2 = getHeight() / 2f;
+        float fcx = (w2 - fromOx) / fromScale, fcy = (h2 - fromOy) / fromScale;
+        float tcx = (w2 - toOx) / toScale, tcy = (h2 - toOy) / toScale;
+        float cx = fcx + (tcx - fcx) * e, cy = fcy + (tcy - fcy) * e;
+        ox = w2 - cx * scale;
+        oy = h2 - cy * scale;
+        return true;
     }
 
     @Override
     protected void onDraw(Canvas c) {
+        boolean zooming = stepZoom();
         Bitmap bg = relief ? reliefBitmap() : null;
         fill.setStyle(Paint.Style.FILL);
         if (bg != null) {
@@ -347,7 +449,7 @@ public class MapView extends View {
                 drawTruck(c, x + k * 9 * d, y - k * 7 * d, Ui.playerColor(id), p.optString("name"), id == cur);
             }
         }
-        if (animating) postInvalidateOnAnimation();
+        if (animating || zooming) postInvalidateOnAnimation();
     }
 
     private void drawMarker(Canvas c, int node, boolean dest, String em, Map<Integer, Integer> stack) {

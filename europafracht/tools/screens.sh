@@ -32,6 +32,12 @@ for i in 1 2 3 4 5; do
   tap "^Zug beenden"; shot 10_zug_beendet_$i 1
   sleep 10; shot 11_bot_zug_$i 1
 done
+tap "Anhänger kaufen"; shot 11b_anhaenger_frage 1
+tap "Ja, kaufen"; shot 11c_anhaenger 2
+tap "^🎲"; shot 11d_zoom 2
+tap "^Nach " || tap "^Richtung" || tap "^Stehen bleiben"
+shot 11e_nach_zoom 2
+tap "^Zug beenden"; sleep 8
 tap "Menü"; shot 12_menue 1
 tap "Kartenbild"; shot 12b_schlicht 2
 tap "Menü"; tap "Kartenbild"; shot 12c_relief 2

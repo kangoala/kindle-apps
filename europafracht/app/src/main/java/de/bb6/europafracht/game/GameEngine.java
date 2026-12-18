@@ -30,11 +30,12 @@ public class GameEngine {
     public static final int ST_MARKET = 0, ST_WAITING = 1, ST_LOADED = 2, ST_DONE = 3;
 
     public static class Contract {
-        public final int id, cargo, from, to, pay;
+        public final int id, cargo, from, to, pay, amount;
         public int state = ST_MARKET;
         public int owner = -1;
 
-        Contract(int id, int cargo, int from, int to, int pay) {
+        Contract(int id, int cargo, int from, int to, int pay, int amount) {
+            this.amount = amount;
             this.id = id;
             this.cargo = cargo;
             this.from = from;
@@ -54,6 +55,7 @@ public class GameEngine {
             o.put("from", from);
             o.put("to", to);
             o.put("pay", pay);
+            o.put("amount", amount);
             o.put("state", state);
             return o;
         }
@@ -66,7 +68,7 @@ public class GameEngine {
         public int cash;
         public int pos;
         public int skip = 0;
-        public boolean bonus = false, half = false;
+        public boolean bonus = false, half = false, trailer = false;
         public boolean connected = true;
         public int delivered = 0, earned = 0, costs = 0, steps = 0;
         public final List<Contract> contracts = new ArrayList<>();
@@ -163,10 +165,49 @@ public class GameEngine {
         int[] path = map.path(from, to);
         boolean ferry = false;
         for (int n : path) if (map.ferry[n]) ferry = true;
-        double base = 300 + d * 110 + (ferry ? config.ferryFee + 200 : 0) + d * config.fuel;
+        // Menge: meist bis zur Lkw-Größe, gelegentlich mehr (dann braucht man einen Anhänger)
+        int maxT = config.truckTons + (config.trailerPrice > 0 ? config.trailerTons : 0);
+        int amount = 2 * (1 + rnd.nextInt(Math.max(1, config.truckTons / 2)));
+        if (config.trailerPrice > 0 && rnd.nextInt(4) == 0) amount = 2 * (1 + rnd.nextInt(Math.max(1, maxT / 2)));
+        amount = Math.max(2, Math.min(maxT, amount));
+        double base;
+        if (config.tons) {
+            // mehr Ladung und längere Strecke = mehr Lohn
+            double avg = config.truckTons / 2.0 + 1;
+            base = 250 + d * (45 + 65 * amount / avg) + (ferry ? config.ferryFee + 200 : 0) + d * config.fuel;
+        } else {
+            base = 300 + d * 110 + (ferry ? config.ferryFee + 200 : 0) + d * config.fuel;
+        }
         double f = 0.9 + rnd.nextDouble() * 0.35;
         int pay = (int) (Math.round(base * f / 50.0) * 50);
-        return new Contract(nextContractId++, rnd.nextInt(CARGO.length), from, to, pay);
+        return new Contract(nextContractId++, rnd.nextInt(CARGO.length), from, to, pay, amount);
+    }
+
+    /** Wie viel passt insgesamt auf den Lkw (Tonnen bzw. Anzahl Ladungen)? */
+    public int capacity(Player p) {
+        if (config.tons) return config.truckTons + (p.trailer ? config.trailerTons : 0);
+        return config.capacity + (p.trailer ? 1 : 0);
+    }
+
+    /** Wie viel ist gerade geladen (Tonnen bzw. Anzahl Ladungen)? */
+    public int load(Player p) {
+        int n = 0;
+        for (Contract c : p.contracts) if (c.state == ST_LOADED) n += config.tons ? c.amount : 1;
+        return n;
+    }
+
+    /** Passt diese Ladung jetzt noch dazu? */
+    public boolean fits(Player p, Contract c) {
+        return load(p) + (config.tons ? c.amount : 1) <= capacity(p);
+    }
+
+    /** Passt diese Ladung überhaupt jemals auf den Lkw (leer)? */
+    public boolean canEverCarry(Player p, Contract c) {
+        return !config.tons || c.amount <= capacity(p);
+    }
+
+    private String amountText(Contract c) {
+        return config.tons ? c.amount + " t " : "";
     }
 
     private void log(String s) {
@@ -236,9 +277,13 @@ public class GameEngine {
             }
         }
         for (Contract c : p.contracts) {
-            if (c.state == ST_WAITING && c.from == p.pos && p.loaded() < config.capacity) {
-                c.state = ST_LOADED;
-                log(p.name + secretOr(c, " lädt " + c.label() + " in " + city + " (Ziel " + MapData.CITY[c.to] + ")", " lädt Fracht in " + city));
+            if (c.state == ST_WAITING && c.from == p.pos) {
+                if (fits(p, c)) {
+                    c.state = ST_LOADED;
+                    log(p.name + secretOr(c, " lädt " + amountText(c) + c.label() + " in " + city + " (Ziel " + MapData.CITY[c.to] + ")", " lädt Fracht in " + city));
+                } else if (deliver) {
+                    log(p.name + ": " + secretOr(c, amountText(c) + c.label(), "Fracht") + " passt nicht mehr auf den Lkw – erst abliefern.");
+                }
             }
         }
     }
@@ -261,12 +306,30 @@ public class GameEngine {
         Contract c = null;
         for (Contract m : market) if (m.id == contractId) c = m;
         if (c == null) throw new RuleException("Diesen Auftrag gibt es nicht mehr.");
+        if (!canEverCarry(p, c))
+            throw new RuleException(c.amount + " t passen nicht auf deinen Lkw (" + capacity(p) + " t)."
+                    + (config.trailerPrice > 0 && !p.trailer ? " Mit Anhänger ginge es." : ""));
         market.remove(c);
         c.state = ST_WAITING;
         c.owner = p.id;
         p.contracts.add(c);
-        log(p.name + " nimmt den Auftrag " + c.label() + " " + MapData.CITY[c.from] + " → " + MapData.CITY[c.to] + " (" + GameConfig.money(c.pay) + ")");
+        log(p.name + " nimmt den Auftrag " + amountText(c) + c.label() + " " + MapData.CITY[c.from] + " → " + MapData.CITY[c.to] + " (" + GameConfig.money(c.pay) + ")");
         market.add(newContract(-1));
+        loadAt(p, false);
+    }
+
+    /** Anhänger kaufen (wenn in der Vorauswahl erlaubt). */
+    public void buyTrailer(int pid) throws RuleException {
+        Player p = check(pid);
+        if (config.trailerPrice <= 0) throw new RuleException("In diesem Spiel gibt es keine Anhänger.");
+        if ("MOVE".equals(phase)) throw new RuleException("Erst fahren.");
+        if (p.trailer) throw new RuleException("Du hast schon einen Anhänger.");
+        if (p.cash < config.trailerPrice) throw new RuleException("Dafür reicht dein Geld nicht.");
+        p.cash -= config.trailerPrice;
+        p.costs += config.trailerPrice;
+        p.trailer = true;
+        log(p.name + " kauft einen Anhänger für " + GameConfig.money(config.trailerPrice) + " – jetzt passen " + config.capacityText(true) + " drauf.");
+        notice(p.id, "trailer", "Anhänger gekauft", "Dein Lkw kann jetzt " + config.capacityText(true) + " laden.");
         loadAt(p, false);
     }
 
@@ -487,6 +550,9 @@ public class GameEngine {
             o.put("steps", p.steps);
             o.put("count", p.contracts.size());
             o.put("loaded", p.loaded());
+            o.put("load", load(p));
+            o.put("capacity", capacity(p));
+            o.put("trailer", p.trailer);
             if (own || !config.secret || isOver()) {
                 JSONArray cs = new JSONArray();
                 for (Contract c : p.contracts) cs.put(c.toJson());

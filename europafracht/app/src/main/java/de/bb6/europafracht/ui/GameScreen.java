@@ -80,6 +80,7 @@ public class GameScreen {
         FrameLayout mapFrame = new FrameLayout(a);
         mapView = new MapView(a);
         mapView.setRelief(a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).getBoolean("relief", true));
+        mapView.setAutoZoom(a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).getBoolean("zoom", true));
         mapView.setListener(new MapView.Listener() {
             @Override
             public void onNodeTapped(int node) {
@@ -295,6 +296,30 @@ public class GameScreen {
         }
     }
 
+    /** Knopf „Anhänger kaufen“, wenn erlaubt und noch keiner da ist. */
+    private void addTrailerButton(LinearLayout box, JSONObject cur, final GameConfig cfg) {
+        if (cfg.trailerPrice <= 0 || cur == null || cur.optBoolean("trailer")) return;
+        boolean money = cur.optInt("cash") >= cfg.trailerPrice;
+        String extra = cfg.tons ? "+" + cfg.trailerTons + " t" : "+1 Ladung";
+        Button b = Ui.smallButton(a, "🚛 Anhänger kaufen (" + extra + ", " + GameConfig.money(cfg.trailerPrice) + ")", money ? Ui.PANEL_LIGHT : Ui.PANEL);
+        b.setEnabled(money);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(a).setTitle("Anhänger kaufen?")
+                        .setMessage("Der Anhänger kostet " + GameConfig.money(cfg.trailerPrice) + ". Danach passen " + cfg.capacityText(true)
+                                + " auf deinen Lkw statt " + cfg.capacityText(false) + ".")
+                        .setPositiveButton("Ja, kaufen", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int w) {
+                                send(act("trailer"));
+                            }
+                        }).setNegativeButton("Nein", null).show();
+            }
+        });
+        box.addView(b, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
+    }
+
     private void renderActions(LinearLayout box, String phase, JSONObject cur, GameConfig cfg, boolean visible) throws JSONException {
         if (!visible) return;
         if ("START".equals(phase)) {
@@ -307,6 +332,7 @@ public class GameScreen {
                 }
             });
             box.addView(roll, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
+            addTrailerButton(box, cur, cfg);
         } else if ("MOVE".equals(phase)) {
             final int die = view.optInt("die");
             LinearLayout row = Ui.hbox(a);
@@ -321,11 +347,11 @@ public class GameScreen {
             JSONArray cs = cur.optJSONArray("contracts");
             List<Integer> goals = new ArrayList<>();
             List<String> goalText = new ArrayList<>();
-            boolean full = cur.optInt("loaded") >= cfg.capacity;
+            int curLoad = cur.optInt("load"), curCap = cur.optInt("capacity", cfg.capacity);
             for (int i = 0; cs != null && i < cs.length(); i++) {
                 JSONObject c = cs.optJSONObject(i);
                 boolean loaded = c.optInt("state") == 2;
-                if (!loaded && full) continue;
+                if (!loaded && curLoad + (cfg.tons ? c.optInt("amount") : 1) > curCap) continue;
                 int g = loaded ? c.optInt("to") : c.optInt("from");
                 if (g == pos || goals.contains(g)) continue;
                 goals.add(g);
@@ -391,6 +417,7 @@ public class GameScreen {
                 }
             });
             box.addView(end, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(8), 0, 0));
+            addTrailerButton(box, cur, cfg);
         }
     }
 
@@ -400,7 +427,8 @@ public class GameScreen {
         card.setBackground(Ui.roundStroke(Ui.PANEL_LIGHT, dp(10), dp(sel ? 3 : 1), sel ? Ui.GOLD : Ui.MUTED));
         card.setPadding(dp(10), dp(6), dp(10), dp(6));
         LinearLayout top = Ui.hbox(a);
-        top.addView(Ui.text(a, c.optString("emoji") + " " + c.optString("cargo"), 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        String amt = GameConfig.fromJson(view.optJSONObject("config")).tons ? "  ·  " + c.optInt("amount") + " t" : "";
+        top.addView(Ui.text(a, c.optString("emoji") + " " + c.optString("cargo") + amt, 17, Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         top.addView(Ui.text(a, GameConfig.money(c.optInt("pay")), 17, Ui.UP, true));
         card.addView(top);
         int from = c.optInt("from"), to = c.optInt("to");
@@ -436,7 +464,8 @@ public class GameScreen {
         int n = cs != null ? cs.length() : 0;
         String title = (mine().size() > 1 ? "Aufträge von " + p.optString("name") : "Meine Aufträge") + " (" + n + " / " + cfg.maxContracts + ")";
         box.addView(Ui.text(a, title, 17, Ui.GOLD, true));
-        String truck = "🚚 Ladung: " + p.optInt("loaded") + " / " + cfg.capacity;
+        String truck = (p.optBoolean("trailer") ? "🚚🚛 Ladung mit Anhänger: " : "🚚 Ladung: ") + p.optInt("load") + " / " + p.optInt("capacity", cfg.capacity)
+                + (cfg.tons ? " t" : "");
         if (p.optBoolean("bonus")) truck += "   ⭐ nächste Lieferung +50 %";
         if (p.optBoolean("half")) truck += "   ⚠ nächste Lieferung nur halb";
         box.addView(Ui.text(a, truck, 14, Ui.MUTED, false));
@@ -444,9 +473,12 @@ public class GameScreen {
         for (int i = 0; i < n; i++) {
             final JSONObject c = cs.optJSONObject(i);
             boolean loaded = c.optInt("state") == 2;
+            boolean fitsNow = p.optInt("load") + (cfg.tons ? c.optInt("amount") : 1) <= p.optInt("capacity", cfg.capacity);
+            boolean fitsEver = !cfg.tons || c.optInt("amount") <= p.optInt("capacity", cfg.capacity);
             String status = loaded ? "✓ geladen – nach " + MapData.CITY[c.optInt("to")] + " bringen"
-                    : "wartet in " + MapData.CITY[c.optInt("from")] + " auf Abholung";
-            View card = contractCard(c, status, loaded ? Ui.UP : Ui.GOLD);
+                    : "wartet in " + MapData.CITY[c.optInt("from")] + " auf Abholung"
+                    + (!fitsEver ? " – zu schwer, nur mit Anhänger!" : !fitsNow ? " – passt gerade nicht drauf, erst abliefern" : "");
+            View card = contractCard(c, status, loaded ? Ui.UP : fitsNow ? Ui.GOLD : Ui.DOWN);
             box.addView(card, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
             if (canDrop && c.optInt("id") == selectedContract) {
                 final int fee = Math.max(100, (c.optInt("pay") / 5 / 50) * 50);
@@ -490,8 +522,12 @@ public class GameScreen {
             String st = dist != null ? "Abholung " + dist[c.optInt("from")] + " Felder von dir entfernt" : null;
             box.addView(contractCard(c, st, Ui.MUTED), Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
             if (canTake) {
-                Button take = Ui.smallButton(a, room ? "Annehmen" : "Kein Platz – erst einen Auftrag erledigen", room ? Ui.UP : Ui.PANEL_LIGHT);
-                take.setEnabled(room);
+                boolean heavy = cfg.tons && me != null && c.optInt("amount") > me.optInt("capacity", cfg.truckTons);
+                String label = heavy ? "Zu schwer für deinen Lkw (" + me.optInt("capacity") + " t)" + (cfg.trailerPrice > 0 && !me.optBoolean("trailer") ? " – mit Anhänger ginge es" : "")
+                        : room ? "Annehmen" : "Kein Platz – erst einen Auftrag erledigen";
+                boolean ok = room && !heavy;
+                Button take = Ui.smallButton(a, label, ok ? Ui.UP : Ui.PANEL_LIGHT);
+                take.setEnabled(ok);
                 take.setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -524,7 +560,8 @@ public class GameScreen {
             row.addView(Ui.text(a, "  " + name, 16, id == current ? Ui.GOLD : Ui.TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
             row.addView(Ui.text(a, GameConfig.money(p.optInt("cash")), 16, p.optInt("cash") < 0 ? Ui.DOWN : Ui.TEXT, true));
             box.addView(row, Ui.margins(new LinearLayout.LayoutParams(-1, -2), 0, dp(6), 0, 0));
-            String info = "     " + map.placeName(p.optInt("pos")) + " · " + p.optInt("count") + " Aufträge, " + p.optInt("loaded") + " geladen · "
+            String info = "     " + map.placeName(p.optInt("pos")) + " · " + p.optInt("count") + " Aufträge, " + (cfg.tons ? p.optInt("load") + " / " + p.optInt("capacity") + " t" : p.optInt("loaded") + " geladen")
+                    + (p.optBoolean("trailer") ? " (mit Anhänger)" : "") + " · "
                     + p.optInt("delivered") + " geliefert" + (p.optInt("skip") > 0 ? " · setzt aus" : "");
             box.addView(Ui.text(a, info, 13, Ui.MUTED, false));
         }
@@ -540,7 +577,7 @@ public class GameScreen {
         LinearLayout box = Ui.panel(a);
         box.setBackground(Ui.roundStroke(deliver ? Color.parseColor("#1F4D33") : Color.parseColor("#4D3A12"), dp(16), dp(3), Ui.playerColor(pid)));
         String who = p != null ? p.optString("name") + ": " : "";
-        box.addView(Ui.text(a, (deliver ? "💰 " : "🃏 Ereigniskarte – ") + who + n.optString("title"), 21, Ui.GOLD, true));
+        box.addView(Ui.text(a, (deliver ? "💰 " : "trailer".equals(n.optString("kind")) ? "🚛 " : "🃏 Ereigniskarte – ") + who + n.optString("title"), 21, Ui.GOLD, true));
         box.addView(Ui.text(a, n.optString("text"), 17, Ui.TEXT, false));
         TextView ok = Ui.text(a, "(antippen zum Schließen)", 12, Ui.MUTED, false);
         box.addView(ok);
@@ -667,6 +704,7 @@ public class GameScreen {
         items.add("Spielregeln");
         items.add("Spiel verlassen");
         items.add(mapView.relief() ? "Kartenbild: schlicht (ohne Höhen)" : "Kartenbild: mit Höhen (Relief)");
+        items.add(mapView.autoZoom() ? "Beim Fahren nicht mehr hineinzoomen" : "Beim Fahren hineinzoomen");
         if (session.isHost && !"OVER".equals(view.optString("phase"))) items.add("Spiel jetzt für alle beenden");
         final String[] arr = items.toArray(new String[0]);
         new AlertDialog.Builder(a).setTitle("Menü").setItems(arr, new DialogInterface.OnClickListener() {
@@ -678,6 +716,10 @@ public class GameScreen {
                     boolean on = !mapView.relief();
                     mapView.setRelief(on);
                     a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).edit().putBoolean("relief", on).apply();
+                } else if (w == 3) {
+                    boolean on = !mapView.autoZoom();
+                    mapView.setAutoZoom(on);
+                    a.getSharedPreferences("europafracht", android.content.Context.MODE_PRIVATE).edit().putBoolean("zoom", on).apply();
                 }
                 else {
                     new AlertDialog.Builder(a).setTitle("Spiel beenden?")

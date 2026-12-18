@@ -14,13 +14,25 @@ public final class Ai {
     private Ai() {
     }
 
-    /** Ein Schritt: {aktion, wert}. Aktionen: take, drop, roll, move, end. */
+    /** Ein Schritt: {aktion, wert}. Aktionen: trailer, take, drop, roll, move, end. */
     public static Object[] step(GameEngine e, int pid, boolean smart, Random rnd) {
         GameEngine.Player p = e.players.get(pid);
         MapData map = MapData.get();
         GameConfig cfg = e.config;
         String phase = e.phase;
         if ("START".equals(phase) || "DONE".equals(phase)) {
+            // Anhänger kaufen?
+            if (cfg.trailerPrice > 0 && !p.trailer) {
+                int left = cfg.rounds > 0 ? cfg.rounds - e.round : 20;
+                boolean buy = smart ? (p.cash > cfg.trailerPrice + 1500 && left >= 10)
+                        : (p.cash > cfg.trailerPrice + 500 && rnd.nextInt(8) == 0);
+                if (buy) return new Object[]{"trailer", 0};
+            }
+            // Aufträge, die nie auf den Lkw passen, zurückgeben
+            for (GameEngine.Contract c : p.contracts) {
+                if (c.state == GameEngine.ST_WAITING && !e.canEverCarry(p, c)
+                        && (cfg.trailerPrice <= 0 || p.cash < cfg.trailerPrice)) return new Object[]{"drop", c.id};
+            }
             if (smart) {
                 // Aufträge zurückgeben, die bis Spielende nicht mehr zu schaffen sind (nur wenn noch nicht geladen)
                 for (GameEngine.Contract c : p.contracts) {
@@ -34,7 +46,7 @@ public final class Ai {
                     double bv = 0;
                     int[] dist = map.distances(p.pos);
                     for (GameEngine.Contract c : e.market) {
-                        if (!reachable(e, p, c)) continue;
+                        if (!reachable(e, p, c) || !e.canEverCarry(p, c)) continue;
                         int trip = map.cityDist[c.from][c.to];
                         int detour = Math.max(0, dist[c.from] - nearestGoalDist(e, p, dist) / 2);
                         double v = (c.pay - trip * cfg.fuel) / (double) (trip + detour + 2);
@@ -47,6 +59,7 @@ public final class Ai {
                     if (best != null && bv < 90 && !p.contracts.isEmpty()) best = null;
                 } else if (p.contracts.isEmpty() || rnd.nextInt(3) == 0) {
                     best = e.market.get(rnd.nextInt(e.market.size()));
+                    if (!e.canEverCarry(p, best)) best = null;
                 }
                 if (best != null) return new Object[]{"take", best.id};
             }
@@ -67,7 +80,7 @@ public final class Ai {
             if (smart && target != goal) {
                 // lieber in einer Stadt auf dem Weg halten als knapp davor (dort kann man laden/liefern) – sonst so weit wie möglich
                 for (int k = Math.min(die, path.length - 1); k > 0; k--) {
-                    if (map.isCity(path[k]) && usefulCity(p, path[k], cfg)) {
+                    if (map.isCity(path[k]) && usefulCity(e, p, path[k])) {
                         target = path[k];
                         break;
                     }
@@ -78,12 +91,10 @@ public final class Ai {
         return new Object[]{"end", 0};
     }
 
-    private static boolean usefulCity(GameEngine.Player p, int city, GameConfig cfg) {
-        int loaded = 0;
-        for (GameEngine.Contract c : p.contracts) if (c.state == GameEngine.ST_LOADED) loaded++;
+    private static boolean usefulCity(GameEngine e, GameEngine.Player p, int city) {
         for (GameEngine.Contract c : p.contracts) {
             if (c.state == GameEngine.ST_LOADED && c.to == city) return true;
-            if (c.state == GameEngine.ST_WAITING && c.from == city && loaded < cfg.capacity) return true;
+            if (c.state == GameEngine.ST_WAITING && c.from == city && e.fits(p, c)) return true;
         }
         return false;
     }
@@ -108,13 +119,10 @@ public final class Ai {
     }
 
     private static int chooseGoal(GameEngine e, GameEngine.Player p, int[] dist, boolean smart) {
-        int loaded = 0;
-        for (GameEngine.Contract c : p.contracts) if (c.state == GameEngine.ST_LOADED) loaded++;
-        boolean full = loaded >= e.config.capacity;
         List<int[]> goals = new ArrayList<>(); // {Stadt, Wert}
         for (GameEngine.Contract c : p.contracts) {
             boolean isLoaded = c.state == GameEngine.ST_LOADED;
-            if (!isLoaded && full) continue;
+            if (!isLoaded && !e.fits(p, c)) continue;
             int g = isLoaded ? c.to : c.from;
             if (g == p.pos) continue;
             int value;

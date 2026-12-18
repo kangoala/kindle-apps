@@ -292,6 +292,9 @@ public class GameSession {
                     case "take":
                         engine.take(pid, a.optInt("contract", -1));
                         break;
+                    case "trailer":
+                        engine.buyTrailer(pid);
+                        break;
                     case "drop":
                         engine.drop(pid, a.optInt("contract", -1));
                         break;

@@ -349,7 +349,34 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
         final IntGetter rounds = stepper(right, "Spielende nach … Runden", cfg.rounds, 0, 60, 5, "", "aus");
         final IntGetter target = stepper(right, "… oder wer zuerst so viel Geld hat", cfg.target, 0, 100000, 5000, " €", "aus");
         right.addView(Ui.spacer(this, 8));
-        final IntGetter capacity = stepper(right, "Ladungen pro Lkw", cfg.capacity, 1, 4, 1, "");
+        right.addView(Ui.text(this, "🚚 Lkw und Ladung", 17, Ui.GOLD, true));
+        final CheckBox tons = check(right, "Ladungsmenge in Tonnen: Jeder Auftrag hat ein Gewicht, der Lkw eine Kapazität. Mehr Ladung und längere Strecke bringen mehr Geld.", cfg.tons);
+        final LinearLayout tonBox = Ui.vbox(this);
+        right.addView(tonBox);
+        final IntGetter truckTons = stepper(tonBox, "Kapazität des Lkw", cfg.truckTons, 10, 40, 2, " t");
+        final LinearLayout countBox = Ui.vbox(this);
+        right.addView(countBox);
+        final IntGetter capacity = stepper(countBox, "Ladungen pro Lkw (Anzahl)", cfg.capacity, 1, 4, 1, "");
+        final IntGetter trailerPrice = stepper(right, "Anhänger kaufen für", cfg.trailerPrice, 0, 10000, 500, " €", "aus");
+        final LinearLayout trailerBox = Ui.vbox(this);
+        right.addView(trailerBox);
+        final IntGetter trailerTons = stepper(trailerBox, "Anhänger fasst zusätzlich", cfg.trailerTons, 4, 30, 2, " t");
+        final Runnable showBoxes = new Runnable() {
+            @Override
+            public void run() {
+                tonBox.setVisibility(tons.isChecked() ? View.VISIBLE : View.GONE);
+                trailerBox.setVisibility(tons.isChecked() ? View.VISIBLE : View.GONE);
+                countBox.setVisibility(tons.isChecked() ? View.GONE : View.VISIBLE);
+            }
+        };
+        showBoxes.run();
+        tons.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                showBoxes.run();
+            }
+        });
+        right.addView(Ui.spacer(this, 8));
         final IntGetter maxC = stepper(right, "Aufträge gleichzeitig (höchstens)", cfg.maxContracts, 1, 6, 1, "");
         final IntGetter fuel = stepper(right, "Spritkosten pro Feld", cfg.fuel, 0, 100, 10, " €", "gratis");
         final IntGetter ferry = stepper(right, "Fähre / Tunnel pro Fahrt", cfg.ferryFee, 0, 1000, 100, " €", "gratis");
@@ -376,6 +403,10 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
                 cfg.rounds = rounds.get();
                 cfg.target = target.get();
                 cfg.capacity = capacity.get();
+                cfg.tons = tons.isChecked();
+                cfg.truckTons = truckTons.get();
+                cfg.trailerPrice = trailerPrice.get();
+                cfg.trailerTons = trailerTons.get();
                 cfg.maxContracts = maxC.get();
                 cfg.fuel = fuel.get();
                 cfg.ferryFee = ferry.get();
@@ -506,7 +537,8 @@ public class MainActivity extends Activity implements GameSession.Listener, Game
             left.addView(Ui.spacer(this, 12));
             left.addView(Ui.text(this, "Einstellungen", 17, Ui.GOLD, true));
             left.addView(Ui.text(this, "Startgeld " + Ui.money(cfg.startCash) + "\nSpielende " + cfg.endText()
-                    + "\nLkw: " + cfg.capacity + " Ladungen · höchstens " + cfg.maxContracts + " Aufträge"
+                    + "\nLkw: " + cfg.capacityText(false) + (cfg.trailerPrice > 0 ? " · Anhänger (" + (cfg.tons ? "+" + cfg.trailerTons + " t" : "+1 Ladung") + ") für " + Ui.money(cfg.trailerPrice) : " · keine Anhänger")
+                    + "\nHöchstens " + cfg.maxContracts + " Aufträge gleichzeitig"
                     + "\nSprit " + Ui.money(cfg.fuel) + " pro Feld · Fähre/Tunnel " + Ui.money(cfg.ferryFee)
                     + "\nAufträge " + (cfg.secret ? "geheim" : "offen") + " · Ereignisfelder " + (cfg.events ? "ja" : "nein")
                     + (cfg.bots > 0 ? "\nComputer: " + cfg.bots + " (" + (cfg.botSmart ? "schlau" : "gemütlich") + ")" : ""), 15, Ui.TEXT, false));
