@@ -62,6 +62,7 @@ public class MapView extends View {
     private static Bitmap reliefBmp;
     private static boolean reliefFailed;
     private boolean relief = true;
+    private Paint rl, rh;
     private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
     public void setRelief(boolean on) {
@@ -205,11 +206,11 @@ public class MapView extends View {
         stroke.setPathEffect(null);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
-        Paint rl = new Paint(Paint.ANTI_ALIAS_FLAG);
-        rl.setTextSize(11 * d);
+        rl = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rl.setTextSize(12 * d);
         rl.setColor(Color.parseColor("#1F5E9E"));
         rl.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
-        Paint rh = new Paint(rl);
+        rh = new Paint(rl);
         rh.setStyle(Paint.Style.STROKE);
         rh.setStrokeWidth(3 * d);
         rh.setColor(Color.argb(190, 255, 255, 255));
@@ -227,22 +228,6 @@ public class MapView extends View {
             stroke.setColor(Color.parseColor("#2F7FD0"));
             stroke.setStrokeWidth(2.6f * d);
             c.drawPath(p, stroke);
-            // Name entlang des Flusses, etwa im ersten Drittel
-            int k = (pts.length / 2) / 3;
-            int i0 = Math.min(k, pts.length / 2 - 2) * 2;
-            Path lp = new Path();
-            lp.moveTo(sx(MapData.px(pts[i0])), sy(MapData.py(pts[i0 + 1])));
-            float ax = sx(MapData.px(pts[i0])), bx = sx(MapData.px(pts[i0 + 4 < pts.length ? i0 + 4 : i0 + 2]));
-            int i1 = i0 + 4 < pts.length ? i0 + 4 : i0 + 2;
-            if (bx < ax) { // Text nie auf dem Kopf
-                lp.reset();
-                lp.moveTo(sx(MapData.px(pts[i1])), sy(MapData.py(pts[i1 + 1])));
-                for (int j = i1 - 2; j >= i0; j -= 2) lp.lineTo(sx(MapData.px(pts[j])), sy(MapData.py(pts[j + 1])));
-            } else {
-                for (int j = i0 + 2; j <= i1; j += 2) lp.lineTo(sx(MapData.px(pts[j])), sy(MapData.py(pts[j + 1])));
-            }
-            c.drawTextOnPath(MapData.RIVER_NAME[r], lp, 4 * d, -5 * d, rh);
-            c.drawTextOnPath(MapData.RIVER_NAME[r], lp, 4 * d, -5 * d, rl);
         }
 
         // Straßen
@@ -302,6 +287,13 @@ public class MapView extends View {
             if (left || x + text.measureText(name) > getWidth() - 2 * d) x = sx(map.x[n]) - rCity - 2 * d - text.measureText(name);
             c.drawText(name, x, y, halo);
             c.drawText(name, x, y, text);
+        }
+
+        // Flussnamen (über den Straßen)
+        for (int r = 0; r < MapData.RIVER.length; r++) {
+            float lx = sx(MapData.px(MapData.RIVER_LABEL[r][0])), ly = sy(MapData.py(MapData.RIVER_LABEL[r][1]));
+            c.drawText(MapData.RIVER_NAME[r], lx, ly, rh);
+            c.drawText(MapData.RIVER_NAME[r], lx, ly, rl);
         }
 
         // erreichbare Felder

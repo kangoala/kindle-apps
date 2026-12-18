@@ -95,6 +95,8 @@ public final class MapData {
 
     /** Große Flüsse: Name, dann Länge/Breite-Paare von der Quelle zur Mündung (vereinfacht). */
     public static final String[] RIVER_NAME = {"Donau", "Rhein", "Elbe", "Weichsel", "Loire", "Rhône"};
+    /** Wo der Name steht (Länge, Breite – linke Kante der Schrift). */
+    public static final double[][] RIVER_LABEL = {{17.4, 48.55}, {6.0, 50.15}, {11.9, 52.75}, {21.7, 51.7}, {0.4, 47.05}, {3.3, 44.5}};
     public static final double[][] RIVER = {
             {8.5, 47.95, 9.99, 48.4, 11.42, 48.76, 12.1, 49.02, 13.46, 48.57, 14.29, 48.31, 15.6, 48.35, 16.37, 48.21,
                     17.1, 48.14, 17.6, 47.75, 18.75, 47.8, 19.04, 47.5, 18.95, 46.8, 18.68, 45.99, 19.0, 45.35, 19.84, 45.25,
