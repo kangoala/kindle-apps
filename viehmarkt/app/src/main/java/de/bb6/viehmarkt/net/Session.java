@@ -276,11 +276,37 @@ public class Session {
             if (game == null) return "Das Spiel hat noch nicht begonnen.";
             if (pid < 0 || pid >= devices.length || !devices[pid].equals(dev) || game.cpu[pid])
                 return "Dieser Spieler gehört nicht zu deinem Tablet.";
+            if ("hammer".equals(a)) return "Der Zuschlag kommt automatisch nach dem Countdown.";
             String err = game.act(pid, a, v, cards);
             if (err != null) return err;
+            if ("countdown".equals(a)) scheduleHammer();
         }
         broadcast();
         return null;
+    }
+
+    /** Nur Gastgeber: Nach 3 Sekunden ohne neues Gebot den Zuschlag erteilen. */
+    private void scheduleHammer() {
+        final Game g = game;
+        final int id = g.cdId;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(Game.COUNTDOWN_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                boolean done;
+                synchronized (Session.this) {
+                    done = !closed && game == g && g.cdActive && g.cdId == id
+                            && g.act(g.current, "hammer", id, null) == null;
+                }
+                if (done) broadcast();
+            }
+        }, "countdown");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**
@@ -295,7 +321,10 @@ public class Session {
             Ai.Step s = Ai.next(game, r, msSinceBid);
             if (s == null) return false;
             if (s.isWait()) wait = true;
-            else acted = game.act(s.p, s.m.a, s.m.v, s.m.cards) == null;
+            else {
+                acted = game.act(s.p, s.m.a, s.m.v, s.m.cards) == null;
+                if (acted && "countdown".equals(s.m.a)) scheduleHammer();
+            }
         }
         if (acted) broadcast();
         return acted || wait;

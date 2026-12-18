@@ -142,6 +142,7 @@ public class MainActivity extends Activity implements Session.Listener {
                     Ai.Step s = Ai.next(game, r, 99999);
                     if (s == null) break;
                     if (!s.isWait()) game.act(s.p, s.m.a, s.m.v, s.m.cards);
+                    else if (game.cdActive) game.act(game.current, "hammer", game.cdId, null);
                 }
                 game.cpu = new boolean[]{false, true, true, true};
                 game.level = new int[]{0, 2, 1, 2};
@@ -172,6 +173,7 @@ public class MainActivity extends Activity implements Session.Listener {
     protected void onDestroy() {
         super.onDestroy();
         main.removeCallbacks(aiTick);
+        main.removeCallbacks(cdTick);
         nsd.stopDiscovery();
         if (isFinishing() && session != null) leaveSession();
     }
@@ -541,7 +543,7 @@ public class MainActivity extends Activity implements Session.Listener {
                 {"Tiere und Werte", vals.toString() + "\nVon jedem Tier gibt es 4 Karten. Bei kurzem Spiel sind nur 5 Tierarten dabei, bei mittlerem 7."},
                 {"Geld", "Jeder beginnt mit 7 Geldkarten: 0, 0, 10, 10, 20, 20, 50 Taler. Wie viel Geld die anderen haben, ist geheim – man sieht nur, wie viele Karten sie haben. Die 0-Karten sind zum Bluffen da."},
                 {"Wer dran ist", "… wählt: ein Tier versteigern (oberste Karte vom Stapel) ODER einen Mitspieler zum Tierhandel herausfordern. Ist der Stapel leer, wird nur noch gehandelt."},
-                {"Versteigern", "Alle anderen bieten offen in 10er-Schritten. Mehr bieten, als man hat, geht nicht. Der Versteigerer schlägt zu, wenn keiner mehr bietet. Dann darf er wählen: verkaufen (der Höchstbietende zahlt ihm das Gebot) oder das Tier für denselben Betrag selbst kaufen (dann zahlt er das Gebot an den Höchstbietenden). Bietet niemand, bekommt der Versteigerer das Tier umsonst. Rückgeld gibt es nicht."},
+                {"Versteigern", "Alle anderen bieten offen in 10er-Schritten. Mehr bieten, als man hat, geht nicht. Will keiner mehr bieten, startet der Versteigerer den Zuschlag-Countdown: 3 … 2 … 1. Kommt in diesen 3 Sekunden ein neues Gebot, stoppt der Countdown und der Versteigerer muss ihn neu starten. Läuft er ab, ist zugeschlagen. Dann darf der Versteigerer wählen: verkaufen (der Höchstbietende zahlt ihm das Gebot) oder das Tier für denselben Betrag selbst kaufen (dann zahlt er das Gebot an den Höchstbietenden). Bietet niemand, bekommt der Versteigerer das Tier umsonst. Rückgeld gibt es nicht."},
                 {"Glücksschwein", "Wird ein Schwein aufgedeckt, bekommen alle Spieler Geld von der Bank: beim 1. Schwein 50, beim 2. 100, beim 3. 150, beim 4. 250 Taler."},
                 {"Tierhandel", "Du darfst jemanden herausfordern, wenn ihr beide dasselbe Tier habt (aber noch keinen Viererpack). Habt ihr beide genau 2, geht es um 2 Tiere, sonst um 1. Du legst verdeckt Geldkarten hin. Der andere sieht nur die Anzahl der Karten. Er kann annehmen (nimmt dein Geld und gibt die Tiere ab) oder verdeckt dagegenbieten. Dann gewinnt das höhere Gebot die Tiere – und die Gebote werden getauscht: jeder bekommt das Geld des anderen! Bei Gleichstand wird noch einmal geboten; bei erneutem Gleichstand bekommt der Herausforderer die Tiere und beide behalten ihr Geld."},
                 {"Spielende", "Wenn alle Viererpacks verteilt sind. Punkte = Summe der Werte deiner Viererpacks × Anzahl deiner Viererpacks. Geld zählt nicht. Beispiel: Kuh (600) + Hund (180) = 780 × 2 = 1.560 Punkte."},
@@ -648,8 +650,10 @@ public class MainActivity extends Activity implements Session.Listener {
         if (net()) info.append(session.isHost ? " · WLAN (Gastgeber)" : " · WLAN");
         infoView.setText(info.toString());
         messageView.setText(gg.message);
+        cdView = null;
         buildAction(gg);
         buildMoney(gg);
+        syncCountdown(gg);
 
         if (gg.phase == Game.OVER) {
             if (!overDismissed) showOver();
@@ -841,18 +845,67 @@ public class MainActivity extends Activity implements Session.Listener {
             }
             col.addView(r, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 6), 0, 0));
         }
-        if (isMine(auc)) {
-            Button h = Ui.button(this, gg.highBidder < 0 ? "🔨 Zuschlag (niemand bietet – Tier umsonst)" : "🔨 Zuschlag! Zum Ersten, zum Zweiten, zum Dritten", Ui.RED);
-            h.setOnClickListener(v -> actAs(auc, "hammer", 0, null));
+        if (gg.cdActive) {
+            cdView = Ui.text(this, "", 34, Ui.RED, true);
+            cdView.setGravity(Gravity.CENTER);
+            cdView.setBackground(Ui.roundStroke(Ui.PANEL, Ui.dp(this, 10), Ui.dp(this, 3), Ui.RED));
+            col.addView(cdView, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 10), 0, 0));
+            col.addView(Ui.text(this, "Ein neues Gebot stoppt den Countdown. Dann muss " + gg.names[auc]
+                    + " ihn neu starten.", 14, Ui.MUTED, false), Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 4), 0, 0));
+        } else if (isMine(auc)) {
+            Button h = Ui.button(this, gg.highBidder < 0 ? "🔨 Zuschlag-Countdown starten (niemand bietet – Tier umsonst)"
+                    : "🔨 Zuschlag-Countdown starten: 3 … 2 … 1", Ui.RED);
+            h.setOnClickListener(v -> actAs(auc, "countdown", 0, null));
             col.addView(h, Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 10), 0, 0));
-            col.addView(Ui.text(this, gg.names[auc] + " schlägt zu, wenn niemand mehr bieten will.", 14, Ui.MUTED, false));
+            col.addView(Ui.text(this, "Kommt in den 3 Sekunden kein neues Gebot, bekommt der Meistbietende den Zuschlag – "
+                    + "oder du behältst das Tier selbst.", 14, Ui.MUTED, false));
         } else if (gg.cpu[auc]) {
-            col.addView(Ui.text(this, "Der Computer schlägt zu, wenn ein paar Sekunden lang niemand mehr bietet.", 14, Ui.MUTED, false),
+            col.addView(Ui.text(this, "Der Computer startet den Zuschlag-Countdown, wenn kurz niemand mehr bietet.", 14, Ui.MUTED, false),
                     Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
         } else {
-            col.addView(Ui.text(this, gg.names[auc] + " schlägt zu, wenn niemand mehr bietet.", 14, Ui.MUTED, false),
+            col.addView(Ui.text(this, gg.names[auc] + " startet den Zuschlag-Countdown, wenn niemand mehr bietet.", 14, Ui.MUTED, false),
                     Ui.margins(Ui.lp(-1, -2), 0, Ui.dp(this, 8), 0, 0));
         }
+    }
+
+    // ------------------------------------------------------------------ Zuschlag-Countdown
+
+    private TextView cdView;
+    private int cdSeenId = -1;
+    private long cdSeenAt;
+    private final Runnable cdTick = this::countdownTick;
+
+    private void syncCountdown(Game gg) {
+        main.removeCallbacks(cdTick);
+        if (gg.phase != Game.AUCTION || !gg.cdActive) return;
+        if (gg.cdId != cdSeenId) {
+            cdSeenId = gg.cdId;
+            cdSeenAt = SystemClock.uptimeMillis();
+        }
+        countdownTick();
+    }
+
+    private void countdownTick() {
+        main.removeCallbacks(cdTick);
+        if (!"game".equals(screen)) return;
+        Game gg = g();
+        if (gg == null || gg.phase != Game.AUCTION || !gg.cdActive || gg.cdId != cdSeenId) return;
+        long left = Game.COUNTDOWN_MS - (SystemClock.uptimeMillis() - cdSeenAt);
+        if (left <= 0) {
+            if (cdView != null) cdView.setText("🔨 Zugeschlagen!");
+            if (!net()) {
+                // An einem Tablet schlägt die App selbst zu; im WLAN macht das der Gastgeber.
+                if (game.act(game.current, "hammer", game.cdId, null) == null) {
+                    save();
+                    update();
+                }
+            }
+            return;
+        }
+        int sec = (int) ((left + 999) / 1000);
+        String[] words = {"", "Zum Dritten!", "Zum Zweiten!", "Zum Ersten!"};
+        if (cdView != null) cdView.setText("⏱ " + sec + " … " + words[Math.min(3, sec)]);
+        main.postDelayed(cdTick, 100);
     }
 
     private void buildDecide(Game gg, LinearLayout col) {

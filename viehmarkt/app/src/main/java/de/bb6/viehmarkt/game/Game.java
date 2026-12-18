@@ -71,6 +71,10 @@ public class Game {
     // Versteigerung
     public int card = -1, highBid, highBidder = -1;
     public long bidSerial; // zählt jedes Gebot (für Computer-Zeitsteuerung)
+    /** Zuschlag-Countdown 3-2-1: läuft gerade? Nummer des Countdowns (damit ein alter Countdown nicht zuschlägt). */
+    public boolean cdActive;
+    public int cdId;
+    public static final int COUNTDOWN_MS = 3000;
     // Bezahlen
     public int payer = -1, payee = -1, amount, buyer = -1;
     // Handel
@@ -253,8 +257,10 @@ public class Game {
                 return auction(p);
             case "bid":
                 return bid(p, v);
+            case "countdown":
+                return countdown(p);
             case "hammer":
-                return hammer(p);
+                return hammer(p, v);
             case "sell":
                 return decide(p, false);
             case "buy":
@@ -280,6 +286,7 @@ public class Game {
         if (phase != CHOOSE || p != current) return "Du bist gerade nicht dran.";
         if (deck.isEmpty()) return "Es gibt keine Tierkarten mehr zum Versteigern.";
         card = deck.remove(deck.size() - 1);
+        cdActive = false;
         highBid = 0;
         highBidder = -1;
         bidSerial++;
@@ -307,11 +314,27 @@ public class Game {
         highBidder = p;
         bidSerial++;
         message = names[p] + " bietet " + amount + " Taler für " + article(card) + " " + acc(card) + ".";
+        if (cdActive) {
+            cdActive = false;
+            message += " Der Countdown ist abgebrochen – " + names[current] + " muss ihn neu starten.";
+        }
         return null;
     }
 
-    private String hammer(int p) {
+    private String countdown(int p) {
+        if (phase != AUCTION || p != current) return "Nur der Versteigerer kann den Zuschlag starten.";
+        if (cdActive) return "Der Countdown läuft schon.";
+        cdActive = true;
+        cdId++;
+        message = names[p] + " startet den Zuschlag: 3 … 2 … 1 … – wer noch bieten will, muss sich beeilen!";
+        return null;
+    }
+
+    /** Wird nach Ablauf des Countdowns automatisch ausgelöst (v = Nummer des Countdowns). */
+    private String hammer(int p, int id) {
         if (phase != AUCTION || p != current) return "Nur der Versteigerer kann zuschlagen.";
+        if (!cdActive || id != cdId) return "Der Countdown wurde durch ein neues Gebot abgebrochen.";
+        cdActive = false;
         if (highBidder < 0) {
             animals[p][card]++;
             String txt = "Niemand hat geboten – " + names[p] + " bekommt " + article(card) + " " + acc(card) + " umsonst.";
@@ -601,6 +624,8 @@ public class Game {
         o.put("highBid", highBid);
         o.put("highBidder", highBidder);
         o.put("bidSerial", bidSerial);
+        o.put("cdActive", cdActive);
+        o.put("cdId", cdId);
         o.put("payer", payer);
         o.put("payee", payee);
         o.put("amount", amount);
@@ -660,6 +685,8 @@ public class Game {
         g.highBid = o.getInt("highBid");
         g.highBidder = o.getInt("highBidder");
         g.bidSerial = o.optLong("bidSerial");
+        g.cdActive = o.optBoolean("cdActive");
+        g.cdId = o.optInt("cdId");
         g.payer = o.getInt("payer");
         g.payee = o.getInt("payee");
         g.amount = o.getInt("amount");

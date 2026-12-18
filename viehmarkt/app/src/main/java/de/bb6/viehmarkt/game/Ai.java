@@ -57,8 +57,9 @@ public final class Ai {
             if (!g.cpu[g.current]) return null;
             boolean humans = false;
             for (int p = 0; p < g.n; p++) if (!g.cpu[p] && p != g.current) humans = true;
-            long wait = humans ? 5000 : 1500;
-            if (msSinceBid >= wait) return new Step(g.current, new Move("hammer", 0, null));
+            if (g.cdActive) return new Step(g.current, null); // Countdown läuft, Zuschlag kommt automatisch
+            long wait = humans ? 2500 : 1000;
+            if (msSinceBid >= wait) return new Step(g.current, new Move("countdown", 0, null));
             return new Step(g.current, null);
         }
         int a = g.actor();

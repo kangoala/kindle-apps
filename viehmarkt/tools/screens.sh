@@ -22,7 +22,8 @@ adb shell input keyevent 4; sleep 1
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity --es demo solo; shot 10_solo 5
 for i in $(seq 1 14); do
-  r=$(drive "Tier versteigern" "Zuschlag!" "verkaufen" "Passend wählen")
+  r=$(drive "Tier versteigern" "Countdown starten" "verkaufen" "Passend wählen")
+  [ "$r" = "Countdown starten" ] && shot 12_countdown_$i 0.7
   [ "$r" = "Passend wählen" ] && { shot 13_bezahlen_$i 1; drive "Bezahlen"; }
   shot 11_solo_$i 2
 done
@@ -52,7 +53,8 @@ java -cp bot:json.jar JoinBot 127.0.0.1 400 > shots/bot.log 2>&1 &
 shot 40_lobby 8
 tap "Spiel starten"; shot 41_wlan_spiel 3
 for i in $(seq 1 18); do
-  r=$(drive "Tier versteigern" "Zuschlag!" "verkaufen" "Passend wählen")
+  r=$(drive "Tier versteigern" "Countdown starten" "verkaufen" "Passend wählen")
+  [ "$r" = "Countdown starten" ] && shot 44_wlan_countdown_$i 0.7
   [ "$r" = "Passend wählen" ] && { shot 43_wlan_bezahlen_$i 1; drive "Bezahlen"; }
   shot 42_wlan_$i 3
 done

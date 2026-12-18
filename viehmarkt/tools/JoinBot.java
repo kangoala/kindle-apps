@@ -44,8 +44,8 @@ public class JoinBot {
             for (int p = 0; p < g.n; p++) {
                 if (!s[0].isMine(p)) continue;
                 Ai.Move m = Ai.decide(g, p, rnd);
-                if (m == null && g.phase == Game.AUCTION && g.current == p && now - lastBid[0] > 4000)
-                    m = new Ai.Move("hammer", 0, null);
+                if (m == null && g.phase == Game.AUCTION && g.current == p && !g.cdActive && now - lastBid[0] > 4000)
+                    m = new Ai.Move("countdown", 0, null);
                 if (m != null) {
                     System.out.println("BOT " + g.names[p] + " -> " + m.a + " " + m.v + " " + m.cards);
                     s[0].act(p, m.a, m.v, m.cards);
