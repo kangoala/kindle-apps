@@ -42,7 +42,7 @@
     get('state').then(function (s) {
       offline(false);
       st = s;
-      if (!geprueft) { geprueft = true; wiederherstellen(); }
+      if (geprueft !== s.epoch) { geprueft = s.epoch; wiederherstellen(); } // neue Kennung = Server wurde neu gestartet
       zeige();
       timer = setTimeout(hole, 1000);
     }, function (e) {
