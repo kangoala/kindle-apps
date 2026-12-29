@@ -1,0 +1,128 @@
+package quiz;
+
+import java.nio.file.*;
+import java.util.*;
+
+/** Prüft Turnierbaum, Wertung, Abbrüche und das Einlesen der Fragen mit künstlicher Uhr. */
+public class TurnierTest {
+    static long clock = 1_000_000;
+    static int checks;
+
+    static void ok(boolean b, String what) {
+        checks++;
+        if (!b) throw new AssertionError(what);
+    }
+
+    static Room room() throws Exception {
+        Room r = new Room() {
+            @Override long now() { return clock; }
+        };
+        r.setBank(Bank.parse(Files.readString(Path.of("web/beispiel.txt"))));
+        ok(r.bank.errors.isEmpty() && r.bank.all.size() > 250, "Beispiele " + r.bank.errors);
+        return r;
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> m(Object o) { return (Map<String, Object>) o; }
+
+    /** Spielt alle Menschen, bis das Turnier zu Ende ist. skill: Name → Trefferquote und Antwortzeit. */
+    static void play(Room r, List<Room.Player> humans, Set<Room.Player> offline, Random rnd, int quitAt) {
+        Map<Room.Player, long[]> plan = new HashMap<>();
+        int steps = 0;
+        while (r.state != Room.State.FINISHED) {
+            ok(++steps < 200000, "Turnier endet nicht");
+            clock += 100;
+            r.tick();
+            if (r.state == Room.State.PAUSE) {
+                Room.Round last = r.rounds.get(r.rounds.size() - 2), next = r.rounds.get(r.rounds.size() - 1);
+                for (Room.Match x : last.matches) if (x.ra != null && !x.a.removed && !x.b.removed) {
+                    Room.Player w = x.ra.correct != x.rb.correct ? (x.ra.correct > x.rb.correct ? x.a : x.b)
+                            : x.ra.timeMs != x.rb.timeMs ? (x.ra.timeMs < x.rb.timeMs ? x.a : x.b) : x.winner;
+                    ok(w == x.winner, "falscher Sieger");
+                }
+                ok(Integer.bitCount(next.matches.size()) == 1, "Baum geht nicht auf");
+                if (quitAt == r.rounds.size() && !humans.isEmpty()) offline.add(humans.get(rnd.nextInt(humans.size())));
+                r.next();
+            }
+            for (Room.Player p : humans) {
+                if (offline.contains(p) || p.removed) continue;
+                Map<String, Object> v = r.view(p.token, null);
+                if ("ready".equals(v.get("view"))) r.ready(p.token);
+                if (!"question".equals(v.get("view"))) continue;
+                Map<String, Object> q = m(v.get("q"));
+                int idx = (Integer) q.get("idx");
+                long[] pl = plan.get(p);
+                if (pl == null || pl[0] != idx || pl[2] != r.rounds.size()) plan.put(p, pl = new long[]{idx, clock + 500 + rnd.nextInt(24000), r.rounds.size()});
+                if (clock >= pl[1]) r.answer(p.token, idx, rnd.nextInt(4), -5);
+            }
+        }
+    }
+
+    public static void main(String[] a) throws Exception {
+        Random rnd = new Random(5);
+        for (int n = 2; n <= 40; n++) {
+            for (int variant = 0; variant < 4; variant++) {
+                Room r = room();
+                r.auto = false;
+                List<Room.Player> hs = new ArrayList<>();
+                for (int i = 0; i < n; i++) {
+                    if (variant == 1 && i % 3 == 0) r.addBot(70);
+                    else hs.add(r.join(r.code, "Schüler " + i, variant == 2 ? "geraet" + i / 2 : "g" + i));
+                }
+                Set<Room.Player> off = new HashSet<>();
+                r.start();
+                int first = r.rounds.get(0).matches.size();
+                ok(first == (n + 1) / 2, "alle spielen in der ersten Runde");
+                if (variant == 3) {
+                    off.add(hs.get(0));
+                    r.remove(hs.get(n - 1).id);
+                    if (n > 2) hs.remove(n - 1);
+                }
+                play(r, hs, off, rnd, variant == 3 ? 2 : -1);
+                ok(r.champion != null, "kein Sieger bei " + n + "/" + variant);
+                int size = Integer.highestOneBit(n);
+                ok(r.rounds.size() == Integer.numberOfTrailingZeros(size) + (size == n ? 0 : 1) || variant == 3, "Rundenzahl " + n + ": " + r.rounds.size());
+                Json.of(r.teacher());
+                r.lobby(false);
+                r.tick();
+            }
+        }
+        // Gleich viele richtig: der Schnellere gewinnt; geschönte Zeit vom Handy zählt nicht
+        Room r = room();
+        Room.Player x = r.join(r.code, "Anna", "1"), y = r.join(r.code, "Ben", "2");
+        r.start();
+        clock += Room.COUNTDOWN;
+        for (int i = 0; i < 9; i++) {
+            r.view(x.token, null);
+            r.view(y.token, null);
+            Room.Match k = r.rounds.get(0).matches.get(0);
+            int rx = k.run(x).perms.get(i).indexOf(0), ry = k.run(y).perms.get(i).indexOf(0);
+            clock += 2000;
+            r.answer(x.token, i, rx, 1900);
+            clock += 3000;
+            ok(Boolean.FALSE.equals(r.answer(x.token, i, rx, 10).get("ok")), "doppelte Antwort zählt nicht");
+            r.answer(y.token, i, ry, 1);
+            clock += Room.FEEDBACK;
+        }
+        ok(r.champion == x, "schneller gewinnt");
+        ok(r.rounds.get(0).matches.get(0).run(x).timeMs == 9 * 1900 && r.rounds.get(0).matches.get(0).run(y).timeMs == 9 * 5000, "Zeiten");
+        // Beitritt
+        for (String[] bad : new String[][]{{"0000", "Neu"}, {r.code, "anna"}, {r.code, " "}, {r.code, "abcdefghijklmnopqrstuvw"}}) {
+            boolean thrown = false;
+            try { r.join(bad[0], bad[1], "3"); } catch (Room.Oops e) { thrown = true; }
+            ok(thrown, "Beitritt " + bad[1]);
+        }
+        clock += Room.TAKEOVER + 1;
+        String old = x.token;
+        ok(r.join(r.code, "Anna", "9") == x && !old.equals(x.token), "Platz zurückbekommen");
+        // Fragen einlesen
+        Bank b = Bank.parse("Thema\tFrage\tRichtig\tF\tF\tF\nMetall\tWas rostet?\tEisen\tGold\tHolz\tGlas\n"
+                + "\"Was ist; schwer?\";Blei;Feder;Luft;Watte\n\nThema: Technik: Zeichnen\n1. Welche Linie ist breit?\na) Hilfslinie\nb) sichtbare Kante*\nc) Maßlinie\nd) Mittellinie\n"
+                + "2. Ohne Stern?\na) 1\nb) 2\nc) 3\nd) 4\n\nKurz | ja | nein\nDoppelt | a | a | b | c\nThema: X\nA|1|2|3|4");
+        ok(b.all.size() == 4 && b.errors.size() == 3, b.all.size() + " " + b.errors);
+        ok(b.all.get(0).topic.equals("Metall") && b.all.get(1).text.equals("Was ist; schwer?"), "Spalten");
+        ok(b.all.get(2).right.equals("sichtbare Kante") && b.all.get(2).text.equals("Welche Linie ist breit?") && b.all.get(2).topic.equals("Technik: Zeichnen"), "Block");
+        ok(Bank.parse(b.text()).text().equals(b.text()), "Rundreise");
+        System.out.println("Alles in Ordnung, " + checks + " Prüfungen.");
+    }
+}

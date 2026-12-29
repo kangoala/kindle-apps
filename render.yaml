@@ -1,0 +1,15 @@
+# Raum im Internet für das Quiz-Turnier (kostenloser Dienst bei render.com, Standort Frankfurt).
+# Beim Anlegen fragt Render nach LEHRER_PASSWORT. Neue Versionen werden nur auf Knopfdruck übernommen.
+services:
+  - type: web
+    name: quizturnier
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./quizturnier/Dockerfile
+    dockerContext: ./quizturnier
+    healthCheckPath: /api/ping
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: LEHRER_PASSWORT
+        sync: false
