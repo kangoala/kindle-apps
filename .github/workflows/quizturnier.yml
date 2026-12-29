@@ -28,7 +28,7 @@ jobs:
       - name: Internet-Fassung bauen und starten
         run: |
           docker build -t quiz quizturnier
-          docker run -d --cpus 0.1 -m 512m -p 10000:10000 -e PORT=10000 -e LEHRER_PASSWORT=geheim --name q quiz
+          docker run -d --cpus 0.1 -m 512m -p 10000:10000 -e PORT=10000 -e LEHRER_PASSWORT=geheim --name raum quiz
           for i in $(seq 90); do curl -sf localhost:10000/api/ping && break; sleep 1; done
           echo "bereit nach $SECONDS s"
           curl -sf localhost:10000/ | grep -q schueler.js
