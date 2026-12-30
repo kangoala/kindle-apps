@@ -138,7 +138,7 @@
     if (!st.sekunden) {
       st.sekunden = true;
       st.startIn = Math.ceil(st.startIn / 1000);
-      st.autoIn = Math.ceil(st.autoIn / 1000);
+      st.autoIn = st.autoIn < 0 ? -1 : Math.ceil(st.autoIn / 1000);
     }
     var neu = JSON.stringify(st);
     if (neu === bild || gedrueckt) return;

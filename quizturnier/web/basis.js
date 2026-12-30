@@ -153,11 +153,11 @@ function runde(r, live) {
 function tabelle(b, ich) {
   if (!b.table.length) return null;
   return el('div.tabelle', {}, el('table', {}, el('tr', {}, ['', 'Spieler', 'Sp', 'S', 'U', 'N', 'Richtige', 'Diff', 'Zeit', 'Pkt'].map(function (t, i) {
-    return el('th' + (i > 1 ? '.z' : '') + (i > 2 && i < 6 || i === 8 ? '.breit2' : ''), {}, t);
+    return el('th' + (i > 1 ? '.z' : '') + (i > 2 && i < 7 || i === 8 ? '.breit2' : ''), {}, t);
   })), b.table.map(function (z, i) {
     var d = z.plus - z.minus;
     return el('tr' + (b.finals && i < Math.min(4, b.table.length < 4 ? 2 : 4) ? '.weiter' : '') + (z.name === ich ? '.ich' : ''), {}, el('td.z', {}, i + 1), el('td.name', {}, wappen(z.w), z.name),
-      el('td.z', {}, z.g), el('td.z.breit2', {}, z.s), el('td.z.breit2', {}, z.u), el('td.z.breit2', {}, z.v), el('td.z', {}, z.plus + ':' + z.minus),
+      el('td.z', {}, z.g), el('td.z.breit2', {}, z.s), el('td.z.breit2', {}, z.u), el('td.z.breit2', {}, z.v), el('td.z.breit2', {}, z.plus + ':' + z.minus),
       el('td.z', {}, d > 0 ? '+' + d : d), el('td.z.breit2', {}, sek(z.ms)), el('td.z', {}, el('b', {}, z.p)));
   })));
 }

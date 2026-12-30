@@ -19,7 +19,7 @@
     });
   }
   function zeige(b) {
-    var s = Math.ceil(b.startIn / 1000), a = Math.ceil(b.autoIn / 1000);
+    var s = Math.ceil(b.startIn / 1000), a = b.autoIn < 0 ? -1 : Math.ceil(b.autoIn / 1000);
     b.startIn = s;
     b.autoIn = a;
     var neu = JSON.stringify(b);
