@@ -201,6 +201,11 @@
   }
   function schalte(art, name, an) {
     st[art].forEach(function (t) { if (t.name === name) t.on = an; });
+    if (art === 'lists' && !st.lists.some(function (l) { return l.on && l.count; })) {
+      st.lists.forEach(function (l) { if (l.name === name) l.on = !!l.count; });
+      if (!st.lists.some(function (l) { return l.on && l.count; })) st.lists[0].on = true;
+      melde('Eine Liste muss angehakt bleiben. Hake zuerst eine andere an.');
+    }
     einstellen({});
   }
   function alle(an) {
@@ -299,6 +304,10 @@
   function schlicht(s) {
     return (s.normalize ? s.normalize('NFC') : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
   }
+  /** Name ohne „FC“, „SV“, Jahreszahlen usw.: „DSC-Arminia-Bielefeld“ passt so zu „Arminia Bielefeld“. */
+  function kern(s) {
+    return s.split(/[^0-9A-Za-zÀ-ÿ\u0300-\u036f]+/).filter(function (w) { return !/^(\d+|[1-9]?fc|sc|sv|bv|fv|tv|sg|tsv|tsg|ssv|fsv|asv|dsc|msv|bsc|ksv|vfb|vfl|vfr|tus|spvgg|ev)$/i.test(w); }).map(schlicht).join('');
+  }
   function wappenWahl() {
     var feld = el('input', { type: 'file', id: 'wappendateien', accept: 'image/*,.zip,application/zip', multiple: true });
     feld.addEventListener('change', function () {
@@ -309,10 +318,19 @@
       Promise.all([get('namen'), Promise.all(l.map(function (f) {
         return /\.zip$/i.test(f.name) ? auspacken(f) : [{ namen: [f.name], blob: function () { return f; } }];
       }))]).then(function (r) {
-        var namen = {};
-        r[0].names.forEach(function (n) { namen[schlicht(n)] = true; });
-        return [].concat.apply([], r[1]).reduce(function (p, d) {
-          var k = d.namen.map(function (n) { return schlicht(n.replace(/\.\w+$/, '')); }).filter(function (n) { return namen[n]; })[0];
+        var namen = {}, kerne = {}, dateien = [].concat.apply([], r[1]);
+        r[0].names.forEach(function (n) {
+          var s = schlicht(n), c = kern(n);
+          if (namen[s]) return;
+          namen[s] = true;
+          if (c) kerne[c] = kerne[c] ? 'mehrdeutig' : s;
+        });
+        function ohneEndung(n) { return n.replace(/\.\w+$/, ''); }
+        function treffer(d) { return d.namen.map(function (n) { return schlicht(ohneEndung(n)); }).filter(function (n) { return namen[n]; })[0]; }
+        var genau = {};
+        dateien.forEach(function (d) { var k = treffer(d); if (k) genau[k] = true; });
+        return dateien.reduce(function (p, d) {
+          var k = treffer(d) || d.namen.map(function (n) { return kerne[kern(ohneEndung(n))]; }).filter(function (n) { return namen[n] && !genau[n]; })[0];
           if (!k) { daneben.push(d.namen[0]); return p; }
           return p.then(function () { return bildSpeichern(d.blob(), 200, true); }).then(function (id) { neu[k] = id; });
         }, Promise.resolve());

@@ -60,3 +60,48 @@ VfB Stuttgart II | VF2 | #ffffff | #e32219
 SC Verl | VER | #111111 | #ffffff
 SV Wehen Wiesbaden | WWI | #e2001a | #111111
 Würzburger Kickers | FWK | #e30613 | #ffffff
+
+Liste: Vereine der Region
+VfR Achern | VFR | #c4151c | #ffffff
+Bahlinger SC | BSC | #d8211f | #ffffff
+VfB Bühl | VFB | #d01414 | #111111
+SV Bühlertal | SVB | #d8241c | #ffffff
+FC Denzlingen | FCD | #0f8fbe | #ffffff
+SC Durbachtal | SCD | #14186e | #1a7a2a
+ASV Durlach | ASV | #17335f | #18c4f0
+VfR Elgersweier | VFR | #e01818 | #111111
+FC Emmendingen | FCE | #111111 | #ffffff
+FC Fischerbach | FCF | #5b7bf0 | #ffffff
+FV Gamshurst | FVG | #1a1ad8 | #e01414
+SV Haslach | SVH | #111111 | #ffffff
+SV Hausach | SVH | #d81414 | #ffffff
+SC Hofstetten | SCH | #e81414 | #111111
+Kehler FV | KFV | #13562e | #ffffff
+TuS Kinzigtal | TUS | #14472a | #ffffff
+SV 08 Kuppenheim | SVK | #52aeea | #111111
+SC Lahr | SCL | #111111 | #1a55a0
+SV Linx | SVL | #111111 | #d8b414
+SV Mühlenbach | SVM | #3f9654 | #ffffff
+SV Niederschopfheim | SVN | #1259a8 | #ffffff
+FC Nöttingen | FCN | #543a98 | #ffffff
+SV Oberachern | SVO | #1414d0 | #ffffff
+SV Oberkirch | SVO | #f0dc14 | #111111
+SV Oberwolfach | SVO | #b5281e | #8c8c8c
+Offenburger FV | OFV | #cc1238 | #ffffff
+FC Rastatt 04 | FCR | #f2e60a | #111111
+SV Rust | SVR | #1c1cd8 | #ffffff
+SV Schapbach | SVS | #129a6a | #ffffff
+SpVgg Schiltach | SPV | #dc1414 | #ffffff
+FV Schutterwald | FVS | #149632 | #111111
+SV Stadelhofen | SVS | #d81818 | #ffffff
+FC Teningen | FCT | #111111 | #ffffff
+FC 08 Villingen | FCV | #111111 | #ffffff
+FC Wolfach | FCW | #1573b8 | #f0d010
+Zeller FV | ZFV | #f2b414 | #111111
+
+Liste: Weitere Vereine
+TSV 1860 München | M60 | #111111 | #ffffff
+SSV Reutlingen 05 | SSV | #111111 | #d81818
+SV Sandhausen | SVS | #111111 | #ffffff
+Stuttgarter Kickers | SVK | #18a4e0 | #ffffff
+SSV Ulm 1846 | ULM | #111111 | #ffffff

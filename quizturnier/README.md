@@ -18,7 +18,7 @@ dann die kürzere Gesamtzeit (bei ungleich vielen Spielen je Spiel gerechnet). U
 gewinnen seine Gegner kampflos. Wahlweise spielen die besten vier Halbfinale (1-4, 2-3) und Finale.
 
 ## Namen
-Frei oder nur aus Listen (`web/vereine.txt`, Saison 2026/27, oder eigene Liste). Echte Vereinswappen sind nicht enthalten; der Lehrer kann Bilder ergänzen.
+Frei oder nur aus Listen (`web/vereine.txt`, Saison 2026/27, und Vereine der Region, oder eigene Liste). Echte Vereinswappen sind nicht enthalten; der Lehrer kann Bilder ergänzen.
 
 ## Bilder
 Ein Bild steht als `[bild:Kennung]` in Frage oder Antwort; beim Einlesen geht auch `[bild:dateiname.jpg]`, die Bilder einzeln oder als ZIP-Datei (gern samt Fragenliste). Der Lehrer-Browser verkleinert

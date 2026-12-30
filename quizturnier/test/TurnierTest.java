@@ -113,7 +113,7 @@ public class TurnierTest {
         // Namensliste
         Room r = room();
         r.fixedNames = Names.parse(Files.readString(Path.of("web/vereine.txt")), "");
-        ok(r.fixedNames.size() == 56, "Vereine " + r.fixedNames.size());
+        ok(r.fixedNames.size() == 97, "Vereine " + r.fixedNames.size());
         ok(r.fixedNames.stream().filter(e -> e.list().equals("3. Liga")).count() == 20, "3. Liga");
         r.settings(Map.of("listOnly", "1", "lists", "1. Bundesliga\nEigene Liste", "own", "Team Zahnrad\nTeam Ölkanne | ÖLK | #112233\n\nTeam Zahnrad"));
         ok(((List<?>) r.entrance(r.code).get("names")).size() == 20, "Auswahl");

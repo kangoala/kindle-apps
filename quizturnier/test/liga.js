@@ -31,12 +31,14 @@ const start = async () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wappen')), m = await br.newPage({ viewport: { width: 300, height: 300 } });
     await m.setContent('<body style="margin:0;background:transparent"><div style="width:300px;height:300px;border-radius:50%;background:teal">'); await m.screenshot({ path: d + '/sc-freiburg.png', omitBackground: true });
     fs.copyFileSync(d + '/sc-freiburg.png', d + '/Unbekannt.png');
-    await L.click('summary:has-text("Echte Wappen")'); await L.setInputFiles('#wappendateien', [d + '/sc-freiburg.png', d + '/Unbekannt.png']);
-    await L.waitForSelector('text=Ein Bild zugeordnet. Kein passender Name: Unbekannt.png');
+    for (const n of ['DSC-Arminia-Bielefeld', 'TSG-1899-Hoffenheim', 'SV-Muehlenbach']) fs.copyFileSync(d + '/sc-freiburg.png', d + '/' + n + '.png');
+    await L.click('summary:has-text("Echte Wappen")'); await L.setInputFiles('#wappendateien', ['sc-freiburg', 'Unbekannt', 'DSC-Arminia-Bielefeld', 'TSG-1899-Hoffenheim', 'SV-Muehlenbach'].map(n => d + '/' + n + '.png'));
+    await L.waitForSelector('text=4 Bilder zugeordnet. Kein passender Name: Unbekannt.png');
     // Neustart des Raums: Einstellungen kommen aus dem Browser zurück
     await L.waitForTimeout(1500); s.kill('SIGKILL'); await new Promise(r => s.on('exit', r)); s = await start(); await L.waitForTimeout(4500);
     const st = await (await fetch(url + '/api/raum?c=' + await L.textContent('.code'))).json();
     must(st.listOnly && st.names.length === 56 && st.names.find(n => n.name === 'SC Freiburg').w.i, 'Einstellungen nach Neustart');
+    must(st.names.filter(n => n.w.i).map(n => n.name).sort().join() === 'Arminia Bielefeld,SC Freiburg,TSG Hoffenheim', 'Zuordnung der Wappen');
     const code = await L.textContent('.code'), { defaultBrowserType, ...handy } = devices['iPhone 13'], S = [];
     for (const [i, v] of VEREINE.entries()) {
       const p = await seite(handy); S.push(p); await p.goto(url + '/#' + code); await p.waitForSelector('.wahl');
