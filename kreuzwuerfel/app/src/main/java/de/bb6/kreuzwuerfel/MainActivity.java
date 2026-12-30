@@ -538,6 +538,7 @@ public class MainActivity extends Activity implements Session.Listener {
         if (prefs.getString("pad", null) != null) {
             Button cont = Ui.button(this, "Letzten Zettel fortsetzen", Ui.BLUE);
             cont.setOnClickListener(v -> {
+                padReveal = false;
                 if (loadPad(prefs.getString("pad", ""))) showPad();
             });
             right.addView(cont, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 8)));
@@ -557,6 +558,8 @@ public class MainActivity extends Activity implements Session.Listener {
     }
 
     private boolean padThree, padSix;
+    /** Verborgene Punkte zeigen, weil am Tisch Schluss ist (z. B. 4. Fehlwurf bei jemand anderem). */
+    private boolean padReveal;
 
     private void newPad() {
         pad = new Sheet(Board.of(setupVariant));
@@ -564,6 +567,7 @@ public class MainActivity extends Activity implements Session.Listener {
         padSix = setupSix;
         padClosed = new boolean[4];
         padUndo.clear();
+        padReveal = false;
         showPad();
     }
 
@@ -605,7 +609,7 @@ public class MainActivity extends Activity implements Session.Listener {
         for (int r = 0; r < 4; r++) if (padClosed[r] || pad.lock[r]) shut++;
         boolean over = shut >= (padThree ? 3 : 2) || pad.miss >= Sheet.MAX_MISS;
         LinearLayout top = Ui.hbox(this);
-        TextView t = Ui.text(this, over ? "🏁 Spielende! " + (hideScore ? "" : "Du hast " + pad.score() + " Punkte.")
+        TextView t = Ui.text(this, over ? "🏁 Spielende! Du hast " + pad.score() + " Punkte."
                 : Board.NAME[pad.board.variant] + " · Feld antippen zum Ankreuzen. Schließt jemand anderes eine Reihe: Schloss antippen.",
                 over ? 20 : 15, over ? Ui.GOLD : Ui.TEXT, over);
         top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -616,6 +620,14 @@ public class MainActivity extends Activity implements Session.Listener {
             showPad();
         });
         top.addView(undo, Ui.margins(Ui.lp(-2, -2), pd, 0, 0, 0));
+        if (hideScore && !over) {
+            Button show = Ui.smallButton(this, padReveal ? "Verbergen" : "Punkte zeigen", Ui.PANEL_LIGHT);
+            show.setOnClickListener(v -> {
+                padReveal = !padReveal;
+                showPad();
+            });
+            top.addView(show, Ui.margins(Ui.lp(-2, -2), pd, 0, 0, 0));
+        }
         Button miss = Ui.smallButton(this, "Fehlwurf −5", Ui.RED);
         miss.setEnabled(pad.miss < Sheet.MAX_MISS);
         miss.setOnClickListener(v -> padChange(() -> pad.miss++));
@@ -636,7 +648,7 @@ public class MainActivity extends Activity implements Session.Listener {
         box.addView(top);
         SheetView sv = new SheetView(this);
         sv.setContentDescription("Punktezettel");
-        sv.show(pad, padClosed, Collections.<Integer>emptyList(), -1, -1, hideScore);
+        sv.show(pad, padClosed, Collections.<Integer>emptyList(), -1, -1, hideScore && !over && !padReveal);
         sv.setListener(v -> {
             int r = Sheet.row(v), c = Sheet.col(v);
             if (c == Board.COLS) {
@@ -695,11 +707,11 @@ public class MainActivity extends Activity implements Session.Listener {
                 {"Verbunden – Kette", "Je zwei runde Felder sind mit einer Linie verbunden. Kreuzt du eines an, wird das andere immer mit angekreuzt. Das gilt auch, wenn es schon übersprungen oder seine Reihe geschlossen ist."},
                 {"Doppelt – A", "Unter jeder Zahl außer der letzten ist ein kleines Feld. Fällt die zuletzt angekreuzte Zahl einer Reihe noch einmal, darfst du dort ein zweites Kreuz machen. Für die letzte Zahl brauchst du 7 Kreuze. Höchstens 16 Kreuze je Reihe zählen (136 Punkte)."},
                 {"Doppelt – B", "In jeder Reihe stehen vier Zahlen doppelt. Wer so ein Feld ankreuzt, bekommt zwei Kreuze. Für die letzte Zahl brauchst du 7 Kreuze."},
-                {"Einstellungen", "Längeres Spiel: Ende erst nach drei geschlossenen Reihen. Letzte Zahl erst ab 6 Kreuzen statt 5. Außerdem je Tablet: dunkles Design, Punktestand verbergen, mögliche Felder hervorheben."},
+                {"Einstellungen", "Längeres Spiel: Ende erst nach drei geschlossenen Reihen. Letzte Zahl erst ab 6 Kreuzen statt 5. Außerdem je Tablet: dunkles Design, Punktestand verbergen (am Spielende wird er wieder gezeigt), mögliche Felder hervorheben."},
                 {"Bedienung", "Feld antippen, dann „Ankreuzen“ drücken (oder das Feld noch einmal antippen). Links auf einen Namen tippen zeigt dessen Blatt."},
                 {"Computer-Mitspieler", "Beim Einrichten auf „Mensch“ tippen: erst „gemütlich“, dann „schlau“. Der gemütliche kreuzt an, was gerade nahe liegt. Der schlaue rechnet aus, welche Zahlen er noch brauchen kann."},
                 {"Mehrere Spieler, mehrere Tablets", "An einem Tablet zeigt die App nacheinander die Blätter aller, die noch entscheiden müssen.\nIm WLAN öffnet ein Tablet das Spiel (Neues Spiel → Mehrere Tablets), die anderen tippen auf „WLAN-Spiel beitreten“. An jedem Tablet können mehrere Spieler sitzen, am Gastgeber-Tablet auch Computer."},
-                {"Punktezettel für echte Würfel", "Wer echte Würfel hat, nutzt nur das Blatt: Feld antippen, fertig. Mit „Rückgängig“ lässt sich jeder Schritt zurücknehmen."},
+                {"Punktezettel für echte Würfel", "Wer echte Würfel hat, nutzt nur das Blatt: Feld antippen, fertig. Mit „Rückgängig“ lässt sich jeder Schritt zurücknehmen. Sind die Punkte verborgen, erscheinen sie am Spielende von selbst. Endet das Spiel durch den 4. Fehlwurf eines anderen, tippe auf „Punkte zeigen“."},
         };
         for (String[] p : parts) {
             LinearLayout panel = Ui.panel(this);

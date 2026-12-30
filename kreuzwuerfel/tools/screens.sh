@@ -24,6 +24,12 @@ adb shell input tap $((W*12/100)) $((H*22/100)); sleep 1
 adb shell input tap $((W*40/100)) $((H*40/100)); sleep 1
 tap "Fehlwurf"; shot 07_zettel 1
 tap "Rückgängig"; shot 08_zettel_zurueck 1
+# Verborgene Punkte müssen am Ende wieder erscheinen
+tap "Menü"; tap "Punktezettel"; tap "Punktestand verbergen"; tap "Letzten Zettel"; shot 09_verborgen_1 1
+tap "Punkte zeigen"; shot 09_verborgen_2_gezeigt 1; tap "Verbergen"
+for i in 1 2 3 4; do tap "Fehlwurf −5"; done; shot 09_verborgen_3_ende 1
+demo over 3; shot 09_verborgen_4_spiel 5; tap "Blätter ansehen"; shot 09_verborgen_5_blatt 1
+tap "Anzeige"; tap "Punktestand verbergen"; tap "Schließen"
 
 # Alle sieben Varianten im laufenden Spiel
 for v in 0 1 2 3 4 5 6; do
