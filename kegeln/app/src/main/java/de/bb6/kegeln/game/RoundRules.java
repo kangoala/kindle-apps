@@ -212,13 +212,13 @@ public class RoundRules extends Rules {
             case SIEBENER:
                 return r.size() < 2 ? "…" : r.get(0).wood() * r.get(1).wood() + " bei " + r.get(1).x + ": −" + points(r, index);
             case POKER:
-                return full(r) ? HANDS[poker(r)] : "…";
+                return full(r) ? HANDS[poker(r)] : texts(r);
             case WETTKAMPF: {
                 int half = Math.min(size / 2, r.size());
                 return wood(r.subList(0, half)) + " + " + wood(r.subList(half, r.size())) + " = " + wood(r);
             }
             default:
-                return "" + points(r, index);
+                return ("" + points(r, index)).replace('-', '−');
         }
     }
 

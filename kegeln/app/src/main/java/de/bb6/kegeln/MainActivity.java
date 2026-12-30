@@ -540,7 +540,7 @@ public class MainActivity extends Activity implements Session.Listener {
         TextView t = Ui.text(this, "🎳 Kegel-Zettel", 36, Ui.GOLD, true);
         t.setGravity(Gravity.CENTER);
         box.addView(t, gap());
-        TextView u = Ui.text(this, Variant.values().length - 1 + " Kegelspiele und ein freier Zettel. Wurf antippen, die App rechnet.", 18, Ui.MUTED, false);
+        TextView u = Ui.text(this, (Variant.values().length - 1) + " Kegelspiele und ein freier Zettel. Wurf antippen, die App rechnet.", 18, Ui.MUTED, false);
         u.setGravity(Gravity.CENTER);
         box.addView(u, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, dp(16)));
         if (prefs.contains("game")) add(box, "Weiterspielen", Ui.GREEN, this::resumeSaved);
@@ -590,7 +590,7 @@ public class MainActivity extends Activity implements Session.Listener {
                 p.addView(Ui.text(this, v.title, 19, Ui.GOLD, true));
                 p.addView(Ui.text(this, v.hint, 15, Ui.MUTED, false));
                 p.setOnClickListener(w -> openSetup(v));
-                row.addView(p, Ui.margins(new LinearLayout.LayoutParams(0, -1, 1), 0, 0, n % cols < cols - 1 ? dp(8) : 0, 0));
+                row.addView(p, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, n % cols < cols - 1 ? dp(8) : 0, 0));
                 n++;
             }
             if (n % cols != 0) row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
@@ -917,7 +917,7 @@ public class MainActivity extends Activity implements Session.Listener {
         if (r.complete()) inputDone(input, r);
         else if (r.sides.size() < g.variant.minSides) input.addView(Ui.text(this, "Warte auf Mitspieler. Es braucht mindestens zwei Seiten.", 18, Ui.TEXT, true));
         else input(input, g, r, turn);
-        undo(input, g);
+        if (pendingV < 0) undo(input, g);
 
         LinearLayout list = Ui.vbox(this);
         View current = null;
@@ -941,7 +941,7 @@ public class MainActivity extends Activity implements Session.Listener {
         }
         final ScrollView sv = scroll;
         final View cur = current;
-        if (cur != null) sv.post(() -> sv.scrollTo(0, Math.max(0, cur.getTop() - dp(60))));
+        if (cur != null) sv.post(() -> sv.scrollTo(0, Math.max(0, cur.getTop())));
     }
 
     private LinearLayout.LayoutParams toolLp() {
@@ -1292,7 +1292,7 @@ public class MainActivity extends Activity implements Session.Listener {
                                 .setNegativeButton("Abbrechen", null).show();
                     });
                 }
-                row.addView(cell, Ui.margins(new LinearLayout.LayoutParams(0, -1, 1), 0, 0, i % cols < cols - 1 ? dp(6) : 0, 0));
+                row.addView(cell, Ui.margins(new LinearLayout.LayoutParams(0, -2, 1), 0, 0, i % cols < cols - 1 ? dp(6) : 0, 0));
             }
             for (int i = rounds.size(); i % cols != 0; i++) row.addView(new View(this), Ui.margins(new LinearLayout.LayoutParams(0, 1, 1), 0, 0, (i + 1) % cols != 0 ? dp(6) : 0, 0));
             panel.addView(Ui.spacer(this, 4));

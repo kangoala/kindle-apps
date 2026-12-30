@@ -2,7 +2,7 @@
 
 Punktezettel fürs Kegeln (neun Kegel), für Android ab 4.4 (Kindle Fire HDX 7, andere Tablets und Handys, quer und hochkant).
 
-- 19 Spielvarianten und ein freier Zettel („Eigenes Spiel“), Regeln stehen in der App
+- 18 Spielvarianten und ein freier Zettel („Eigenes Spiel“), Regeln stehen in der App
 - 1 bis 16 Spieler, einzeln oder in 2 bis 4 Teams
 - Jeder Wurf lässt sich nachträglich verbessern, frühere Spiele im Archiv, Ergebnis verschicken
 - Mehrere Geräte über WLAN: Alle sehen denselben Stand und dürfen eintragen

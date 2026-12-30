@@ -22,8 +22,8 @@ tap "Wurf 8"; shot 05_stelle; tap "Hunderter"; tap "Wurf 5"; tap "Einer"
 adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4
 tap "Weiterspielen"; shot 06_weiter
 tap "Wurf 7"; tap "Zehner"
-tap "Wurf Kranz"; tap "Hunderter"; tap "Wurf 3"; tap "Einer"; tap "Wurf 2"; tap "Zurücknehmen" || back; shot 07_zurueck
-tap "Wurf 2"; tap "Zehner"; shot 08_fertig; tap "Zettel"; shot 09_zettel; back
+tap "Wurf Kranz"; tap "Hunderter"; tap "Wurf 3"; tap "Einer"; tap "Zurücknehmen"; shot 07_zurueck
+tap "Wurf 2"; tap "Zehner"; tap "Wurf 3"; tap "Einer"; shot 08_fertig; tap "Zettel"; shot 09_zettel; back
 tap "Spiel beenden"; shot 10_rangliste
 tap "Nächstes Spiel"; tap "Bingo"; shot 11_naechstes; tap "Los geht"; shot 12_bingo
 tap "Wurf 5"; tap "Wurf 6"; tap "Regeln"; shot 13_regeln; back; back; tap "Zur Startseite"
@@ -50,7 +50,7 @@ demo VOLLE/8/2/20; shot 41_hoch_team 5; tap "Zettel"; shot 42_hoch_zettel
 adb shell wm size 1080x1920; adb shell wm density 480; sleep 4
 demo ABRAEUMEN/6/2/20; shot 50_handy 6; tap "Zettel"; shot 51_handy_zettel
 demo SARG/4/0/9; shot 52_handy_sarg 5
-adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4; tap "Neues Spiel"; tap "Berg- und"; tap "2 Teams"; shot 53_handy_neu
+adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity; sleep 4; tap "Neues Spiel"; tap "Neues Spiel"; tap "Berg- und"; tap "2 Teams"; shot 53_handy_neu
 adb shell wm size reset; adb shell wm density reset; sleep 3
 turn "${QUER:-1}"
 
