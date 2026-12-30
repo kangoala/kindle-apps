@@ -314,15 +314,17 @@
 
   function einlesen() {
     var text = el('textarea', { id: 'et', placeholder: 'Thema: Werkstoffe\nWelches Metall ist flüssig bei Raumtemperatur? | Quecksilber | Blei | Zinn | Zink' });
-    var datei = el('input', { type: 'file', id: 'ed', accept: '.txt,.csv,text/plain,text/csv' }), erg = el('div', { role: 'status' });
-    datei.addEventListener('change', function () { if (datei.files[0]) lese(datei.files[0], 'utf-8'); });
+    var datei = el('input', { type: 'file', id: 'ed', accept: '.txt,.csv,.zip,text/plain,text/csv,application/zip', multiple: true }), erg = el('div', { role: 'status' });
     function lese(f, art) {
-      var r = new FileReader();
-      r.onload = function () {
-        if (art === 'utf-8' && r.result.indexOf('\uFFFD') >= 0) return lese(f, 'windows-1252'); // ältere Excel-Dateien
-        bilderAus(r.result).then(function (t) { text.value = t; pruefe(); }, function (e) { melde(e.message); });
-      };
-      r.readAsText(f, art);
+      return new Promise(function (ok, fail) {
+        var r = new FileReader();
+        r.onload = function () {
+          if (art === 'utf-8' && r.result.indexOf('\uFFFD') >= 0) return lese(f, 'windows-1252').then(ok, fail); // ältere Excel-Dateien
+          bilderAus(r.result).then(ok, fail);
+        };
+        r.onerror = function () { fail({ message: 'Die Datei konnte nicht gelesen werden.' }); };
+        r.readAsText(f, art);
+      });
     }
     // Eine Sicherungsdatei enthält die Bilder als Zeilen „#bild Kennung Daten“.
     function bilderAus(t) {
@@ -331,25 +333,83 @@
       if (daten.length) melde(daten.length + ' Bilder werden geladen …');
       return daten.reduce(function (p, d) { return p.then(function () { return hochladen(d); }); }, Promise.resolve()).then(function () { return t; });
     }
-    var bilder = el('input', { type: 'file', id: 'eb', accept: 'image/*', multiple: true });
-    bilder.addEventListener('change', function () {
-      var l = Array.prototype.slice.call(bilder.files), n = 0;
+    var bilder = el('input', { type: 'file', id: 'eb', accept: 'image/*,.zip,application/zip', multiple: true });
+    bilder.addEventListener('change', function () { nimmDateien(bilder); });
+    datei.addEventListener('change', function () { nimmDateien(datei); });
+
+    /** Nimmt Fragenliste, einzelne Bilder und ZIP-Dateien an, egal in welchem der beiden Felder sie gewählt wurden. */
+    function nimmDateien(feld) {
+      var l = Array.prototype.slice.call(feld.files), liste = null;
+      feld.value = '';
       if (!l.length) return;
-      melde(l.length + (l.length === 1 ? ' Bild wird' : ' Bilder werden') + ' geladen …');
-      l.reduce(function (p, d) {
-        return p.then(function () { return bildSpeichern(d); }).then(function (id) {
-          text.value = text.value.replace(/\[bild:\s*([^\]|]*?)\s*\]/gi, function (ganz, name) {
-            if (name.toLowerCase() !== d.name.toLowerCase()) return ganz;
-            n++;
-            return '[bild:' + id + ']';
-          });
+      melde('Dateien werden gelesen …');
+      Promise.all(l.map(function (f) {
+        return /\.zip$/i.test(f.name) ? auspacken(f) : [{ namen: [f.name], blob: function () { return f; } }];
+      })).then(function (alle) {
+        alle = [].concat.apply([], alle);
+        var listen = alle.filter(function (d) { return /\.(txt|csv)$/i.test(d.namen[0]); });
+        var bild = alle.filter(function (d) { return listen.indexOf(d) < 0; });
+        if (listen.length > 1) throw { message: 'Bitte nur eine Fragenliste (TXT oder CSV) auf einmal.' };
+        liste = listen[0];
+        return (liste ? lese(liste.blob(), 'utf-8').then(function (t) { text.value = t; }) : Promise.resolve()).then(function () { return zuordnen(bild); }).then(function (n) {
+          if (!n && !liste) return melde(text.value.trim() ? 'Keiner der Dateinamen kommt im Text als [bild:…] vor.' : 'Bitte zuerst die Fragen einfügen, dann die Bilder wählen.');
+          pruefe();
         });
-      }, Promise.resolve()).then(function () {
-        bilder.value = '';
-        if (!n) return melde('Keiner der Dateinamen kommt im Text vor.');
-        pruefe();
-      }, function (e) { melde(e.message); });
-    });
+      }).catch(function (e) { melde(e.message || 'Die Datei kann ich nicht lesen.'); });
+    }
+    function gleich(name) { return (name.normalize ? name.normalize('NFC') : name).trim().toLowerCase(); }
+    /** Lädt nur die Bilder hoch, die im Text vorkommen, und setzt ihre Kennung ein. */
+    function zuordnen(l) {
+      var n = 0, muster = /\[bild:\s*([^\]|]*?)\s*\]/gi;
+      return l.reduce(function (p, d) {
+        var namen = d.namen.map(gleich);
+        return p.then(function () {
+          var da = false;
+          text.value.replace(muster, function (_, x) { if (namen.indexOf(gleich(x)) >= 0) da = true; });
+          return da ? bildSpeichern(d.blob()) : null;
+        }).then(function (id) {
+          if (!id) return;
+          n++;
+          text.value = text.value.replace(muster, function (ganz, x) { return namen.indexOf(gleich(x)) < 0 ? ganz : '[bild:' + id + ']'; });
+        });
+      }, Promise.resolve()).then(function () { return n; });
+    }
+    function auspacken(f) {
+      if (f.size > 300e6) return Promise.reject({ message: 'Die ZIP-Datei ist zu groß (höchstens 300 MB).' });
+      return new Promise(function (ok, fail) {
+        var r = new FileReader();
+        r.onload = function () {
+          var daten = new Uint8Array(r.result), l = [];
+          try {
+            // Zuerst nur das Verzeichnis lesen; entpackt wird erst, was gebraucht wird.
+            fflate.unzipSync(daten, { filter: function (d) {
+              var pfad = d.name.replace(/\\/g, '/'), name = pfad.split('/').pop(), art = (/\.(\w+)$/.exec(name) || ['', ''])[1].toLowerCase();
+              if (/^(__MACOSX|\.)/.test(pfad) || name[0] === '.' || d.originalSize > 60e6) return false;
+              if (/^(txt|csv|png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/.test(art)) {
+                l.push({ namen: varianten(name), blob: function () {
+                  var x = fflate.unzipSync(daten, { filter: function (y) { return y.name === d.name; } })[d.name];
+                  var b = new Blob([x], { type: art === 'svg' ? 'image/svg+xml' : /txt|csv/.test(art) ? 'text/plain' : 'image/' + art.replace('jpg', 'jpeg') });
+                  b.name = varianten(name).pop();
+                  return b;
+                } });
+              }
+              return false;
+            } });
+          } catch (e) { return fail({ message: 'Die ZIP-Datei „' + f.name + '“ ist beschädigt oder keine echte ZIP-Datei.' }); }
+          if (!l.length) return fail({ message: 'In der ZIP-Datei „' + f.name + '“ sind keine Bilder.' });
+          ok(l);
+        };
+        r.onerror = function () { fail({ message: 'Die ZIP-Datei konnte nicht gelesen werden.' }); };
+        r.readAsArrayBuffer(f);
+      });
+    }
+    /** Umlaute in ZIP-Dateinamen: Windows schreibt sie oft im alten DOS-Zeichensatz, der Mac ohne Kennzeichnung in UTF-8. */
+    function varianten(name) {
+      var l = [name], dos = { '\x84': 'ä', '\x94': 'ö', '\x81': 'ü', '\x8e': 'Ä', '\x99': 'Ö', '\x9a': 'Ü', '\xe1': 'ß' };
+      l.push(name.replace(/[\x81\x84\x8e\x94\x99\x9a\xe1]/g, function (c) { return dos[c]; }));
+      try { l.push(decodeURIComponent(escape(name))); } catch (e) { /* war kein UTF-8 */ }
+      return l;
+    }
     function pruefe() {
       if (!text.value.trim()) return melde('Bitte zuerst Fragen einfügen oder eine Datei wählen.');
       post('pruefen', { text: text.value }).then(function (r) {
@@ -368,14 +428,14 @@
       }, function (e) { melde(e.message); });
     }
     fill($('einlesen'), el('h2', {}, 'Viele Fragen auf einmal'),
-      el('label', { htmlFor: 'et' }, 'Hier einfügen, zum Beispiel aus Excel oder Word'), text, el('label', { htmlFor: 'ed' }, 'oder Textdatei bzw. CSV-Datei wählen'), datei,
-      el('label', { htmlFor: 'eb' }, 'Bilder, die im Text als [bild:dateiname.jpg] stehen (mehrere auf einmal)'), bilder,
+      el('label', { htmlFor: 'et' }, 'Hier einfügen, zum Beispiel aus Excel oder Word'), text, el('label', { htmlFor: 'ed' }, 'oder Textdatei, CSV-Datei oder ZIP-Datei mit Fragenliste und Bildern wählen'), datei,
+      el('label', { htmlFor: 'eb' }, 'Bilder, die im Text als [bild:dateiname.jpg] stehen (mehrere auf einmal oder als ZIP-Datei)'), bilder,
       el('div.row', { style: 'margin-top:12px' }, el('button.main', { on: pruefe }, 'Prüfen')), erg,
       el('details', {}, el('summary', {}, 'Welche Schreibweisen gehen?'),
         el('p', {}, 'Aus Excel: Spalten Frage, richtige Antwort und drei falsche Antworten. Steht davor noch eine Spalte mit dem Thema, wird sie erkannt. Einfach markieren, kopieren und einfügen.'),
         el('p', {}, 'Aus Word: Frage in eine Zeile, darunter die vier Antworten. Hinter die richtige kommt ein Stern *.'),
         el('p', {}, 'Als Text: Frage | richtig | falsch | falsch | falsch. Eine Zeile „Thema: Name“ beginnt ein neues Thema.'),
-        el('p', {}, 'Mit Bildern: An die Stelle des Bildes [bild:zahnrad.jpg] schreiben, bei der Frage oder bei einer Antwort. Danach oben die Bilddateien auswählen. Bilder direkt aus Word oder Excel werden nicht mitkopiert.')));
+        el('p', {}, 'Mit Bildern: An die Stelle des Bildes [bild:zahnrad.jpg] schreiben, bei der Frage oder bei einer Antwort. Danach oben die Bilddateien auswählen, einzeln oder alle zusammen als ZIP-Datei. Liegt die Fragenliste als TXT oder CSV mit in der ZIP-Datei, reicht diese eine Datei. Bilder direkt aus Word oder Excel werden nicht mitkopiert.')));
   }
 
   function sicherung() {
