@@ -12,3 +12,4 @@ grips        | claude/project-thread-h644pc | Wissen & Quiz | 🎓 | Würfeln un
 trainingsbuch | claude/project-thread-u9qexl | Training & Gesundheit | 🚴 | Trainings an der Track+ Konsole aufzeichnen und auswerten
 kreuzwuerfel | claude/project-thread-zf1dqn | Würfeln & Ankreuzen | 🎲 | Würfeln, Zahlen ankreuzen und Reihen schließen in sieben Varianten
 minigolf | claude/project-thread-xmv76q | Punktezettel | ⛳ | Schläge beim Minigolf eintragen, Summe und Rangliste rechnet die App
+kegeln | claude/project-thread-nev3z0 | Punktezettel | 🎳 | Würfe beim Kegeln eintragen, 18 Spielvarianten einzeln oder in Teams
