@@ -581,12 +581,23 @@ public class MainActivity extends Activity implements Session.Listener {
         p.addView(row, Ui.margins(Ui.lp(-1, -2), 0, dp(6), 0, 0));
         if (setupWifi) p.addView(Ui.text(this, "Die anderen tippen auf ihrem Tablet auf „WLAN-Runde beitreten“. Das geht auch noch mitten in der Runde.",
                 15, Ui.MUTED, false), Ui.margins(Ui.lp(-1, -2), 0, dp(4), 0, 0));
-        add(box, "Los geht’s!", Ui.GREEN, this::startRound);
-        add(box, "Zurück", Ui.PANEL_LIGHT, () -> {
+        // Knöpfe bleiben unten stehen, damit man sie auch ohne Rollen findet
+        final ScrollView sv = scroll;
+        root.removeAllViews();
+        LinearLayout all = Ui.vbox(this);
+        all.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout foot = Ui.hbox(this);
+        Button back = Ui.button(this, "Zurück", Ui.PANEL_LIGHT);
+        back.setOnClickListener(v -> {
             keepSetup();
             showStart();
         });
-        final ScrollView sv = scroll;
+        foot.addView(back, part(1, 8));
+        Button start = Ui.button(this, "Los geht’s!", Ui.GREEN);
+        start.setOnClickListener(v -> startRound());
+        foot.addView(start, part(2, 0));
+        all.addView(foot, Ui.margins(Ui.lp(-1, -2), dp(14), dp(6), dp(14), dp(8)));
+        root.addView(all);
         sv.post(() -> sv.scrollTo(0, y));
     }
 

@@ -27,7 +27,7 @@ for h in 1 2 3 4 5 6 7 8 9; do
   [ $h -lt 9 ] && tap "Weiter zu Bahn"
 done
 shot 06_fertig 1; tap "Runde beenden"; shot 07_rangliste
-tap "Zur Startseite"; tap "Frühere Runden"; shot 08_archiv; tap "Minigolf –"; shot 09_archiv_runde; back; back
+back; tap "Frühere Runden"; shot 08_archiv; tap "Minigolf –"; shot 09_archiv_runde; back; back
 tap "Regeln und Hilfe"; shot 10_regeln; back
 tap "WLAN-Runde beitreten"; shot 11_beitreten; back
 
