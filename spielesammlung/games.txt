@@ -11,3 +11,4 @@ irrgarten    | claude/project-thread-sk1qgc | Suchen & Knobeln | 🌿 | Gänge v
 grips        | claude/project-thread-h644pc | Wissen & Quiz | 🎓 | Würfeln und Fragen aus vielen Wissensgebieten beantworten
 trainingsbuch | claude/project-thread-u9qexl | Training & Gesundheit | 🚴 | Trainings an der Track+ Konsole aufzeichnen und auswerten
 kreuzwuerfel | claude/project-thread-zf1dqn | Würfeln & Ankreuzen | 🎲 | Würfeln, Zahlen ankreuzen und Reihen schließen in sieben Varianten
+minigolf | claude/project-thread-xmv76q | Punktezettel | ⛳ | Schläge beim Minigolf eintragen, Summe und Rangliste rechnet die App
