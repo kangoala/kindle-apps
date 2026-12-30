@@ -885,9 +885,9 @@ public class MainActivity extends Activity implements Session.Listener {
             panel.addView(head);
             String st;
             if (net() && !session.isConnected(p)) st = "nicht verbunden";
-            else if (gg.phase == Game.OVER) st = gg.sheets[p].miss + " Fehlwürfe";
+            else if (gg.phase == Game.OVER) st = misses(gg.sheets[p].miss);
             else if (gg.mustAct(p)) st = gg.phase == Game.ROLL ? "würfelt gleich" : "überlegt …";
-            else st = p == gg.current ? "ist dran" : gg.phase == Game.WHITE ? "fertig ✓" : gg.sheets[p].miss + " Fehlwürfe";
+            else st = p == gg.current ? "ist dran" : gg.phase == Game.WHITE ? "fertig ✓" : misses(gg.sheets[p].miss);
             panel.addView(Ui.text(this, st, 13, Ui.MUTED, false));
             panel.setOnClickListener(v -> {
                 viewer = pp;
@@ -896,6 +896,10 @@ public class MainActivity extends Activity implements Session.Listener {
             });
             playersBox.addView(panel, Ui.margins(Ui.lp(-1, -2), 0, 0, 0, Ui.dp(this, 5)));
         }
+    }
+
+    private static String misses(int n) {
+        return n == 0 ? "kein Fehlwurf" : n == 1 ? "1 Fehlwurf" : n + " Fehlwürfe";
     }
 
     private void buildAction(Game gg) {

@@ -33,10 +33,11 @@ done
 
 # Eine Partie gegen zwei Computer bis zum Ende spielen
 demo solo 0; sleep 4
-for i in $(seq 1 60); do
-  r=$(drive "Ankreuzen" "@feld" "Würfeln" "Fehlwurf (" "Weiter" "Nichts" "Neues Spiel")
+for i in $(seq 1 110); do
+  r=$(drive "✕ " "@feld" "Würfeln" "Fehlwurf (" "Weiter" "Nichts" "Neues Spiel")
   echo "$i $r" >> shots/solo.txt
-  [ "$r" = "Neues Spiel" ] && break
+  [ "$r" = "Neues Spiel" ] && { shot 12_solo_danach 1; break; }
+  [ $((i % 12)) = 0 ] && shot 11_solo_$i 0.2
   [ "$i" -le 6 ] && shot 11_solo_$i 0.5
 done
 
@@ -56,8 +57,8 @@ adb forward tcp:47890 tcp:47890
 java -cp bot:json.jar JoinBot 127.0.0.1 300 > shots/bot.log 2>&1 &
 shot 40_lobby 6
 tap "Spiel starten"; shot 41_wlan_spiel 3
-for i in $(seq 1 30); do
-  r=$(drive "Ankreuzen" "@feld" "Würfeln" "Fehlwurf (" "Weiter" "Nichts" "Neue Runde")
+for i in $(seq 1 60); do
+  r=$(drive "✕ " "@feld" "Würfeln" "Fehlwurf (" "Weiter" "Nichts" "Neue Runde")
   echo "$i $r" >> shots/wlan.txt
   [ "$r" = "Neue Runde" ] && break
   [ $((i % 6)) = 0 ] && shot 42_wlan_$i 0.5

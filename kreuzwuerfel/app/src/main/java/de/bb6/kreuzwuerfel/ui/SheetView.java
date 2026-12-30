@@ -99,9 +99,11 @@ public class SheetView extends View {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeWidth(width);
         p.setColor(color);
+        p.setAlpha(215); // die Zahl soll darunter lesbar bleiben
         float d = Math.min(f.width(), f.height()) * 0.36f;
         cv.drawLine(f.centerX() - d, f.centerY() - d, f.centerX() + d, f.centerY() + d, p);
         cv.drawLine(f.centerX() - d, f.centerY() + d, f.centerX() + d, f.centerY() - d, p);
+        p.setAlpha(255);
     }
 
     @Override
@@ -226,13 +228,13 @@ public class SheetView extends View {
     private void bottom(Canvas cv, Board b) {
         float y0 = pad + 4 * rh, h = getHeight() - pad - y0;
         int max = b.variant == Board.DOUBLE_A || b.variant == Board.DOUBLE_B ? 16 : 12;
-        float w = cw * 6.9f / (max + 1.4f), x = pad + w * 1.4f;
-        text(cv, "Kreuze", pad + w * 0.6f, y0 + h * 0.3f, h * 0.2f, Ui.MUTED, false);
-        text(cv, "Punkte", pad + w * 0.6f, y0 + h * 0.72f, h * 0.2f, Ui.MUTED, false);
+        float x = pad + cw * 0.75f, w = cw * 6.2f / max;
+        text(cv, "Kreuze", pad + cw * 0.36f, y0 + h * 0.3f, Math.min(h * 0.2f, cw * 0.2f), Ui.MUTED, false);
+        text(cv, "Punkte", pad + cw * 0.36f, y0 + h * 0.72f, Math.min(h * 0.2f, cw * 0.2f), Ui.MUTED, false);
         for (int i = 1; i <= max; i++) {
             float cx = x + (i - 0.5f) * w;
-            text(cv, String.valueOf(i), cx, y0 + h * 0.3f, h * 0.26f, Ui.MUTED, false);
-            text(cv, String.valueOf(Sheet.points(i)), cx, y0 + h * 0.72f, Math.min(h * 0.32f, w * 0.52f), Ui.TEXT, true);
+            text(cv, String.valueOf(i), cx, y0 + h * 0.3f, Math.min(h * 0.26f, w * 0.6f), Ui.MUTED, false);
+            text(cv, String.valueOf(Sheet.points(i)), cx, y0 + h * 0.72f, Math.min(h * 0.32f, w * 0.5f), Ui.TEXT, true);
         }
         float mx = pad + cw * 7.2f;
         text(cv, "Fehlwurf −5", mx + cw * 0.95f, y0 + h * 0.2f, h * 0.2f, Ui.MUTED, false);
