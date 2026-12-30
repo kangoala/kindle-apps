@@ -28,11 +28,22 @@ final class Bank {
         String key() {
             return topic + "\n" + text;
         }
+
+        /** Kennungen aller Bilder in Frage und Antworten. */
+        List<String> images() {
+            List<String> l = new ArrayList<>();
+            var m = IMAGE.matcher(text + right + String.join("", wrong));
+            while (m.find()) l.add(m.group(1));
+            return l;
+        }
     }
 
     final List<Question> all = new ArrayList<>();
     final List<String> errors = new ArrayList<>();
 
+    /** Ein Bild steht als [bild:Kennung] im Text; vor dem Hochladen steht dort der Dateiname. */
+    static final Pattern IMAGE = Pattern.compile("\\[bild:\\s*([^\\]|]*?)\\s*\\]", Pattern.CASE_INSENSITIVE);
+    static final Pattern IMAGE_ID = Pattern.compile("[0-9a-f]{16}");
     private static final Pattern NUMBER = Pattern.compile("^(?:Frage\\s*)?\\d{1,3}\\s*[.):]\\s+", Pattern.CASE_INSENSITIVE);
     private static final Pattern LETTER = Pattern.compile("^[a-dA-D]\\s*[.)]\\s*");
     private static final Pattern TOPIC = Pattern.compile("^Thema\\s*:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
@@ -159,6 +170,12 @@ final class Bank {
         right = clean(right, 200);
         List<String> w = new ArrayList<>();
         for (String s : wrong) w.add(clean(s, 200));
+        var im = IMAGE.matcher(text + right + String.join("", w));
+        while (im.find()) {
+            if (IMAGE_ID.matcher(im.group(1)).matches()) continue;
+            errors.add("Zeile " + nr + ": Das Bild „" + shorten(im.group(1)) + "“ fehlt noch.");
+            return;
+        }
         Set<String> four = new HashSet<>(w);
         four.add(right);
         if (text.isEmpty() || four.contains("")) {
@@ -174,7 +191,11 @@ final class Bank {
 
     private static String clean(String s, int max) {
         s = s.replaceAll("[\\p{Cntrl}|]+", " ").replaceAll("\\s+", " ").strip();
-        return s.length() > max ? s.substring(0, max) : s;
+        // Höchstens ein Bild je Feld, immer am Ende
+        var m = IMAGE.matcher(s);
+        String image = m.find() ? " [bild:" + m.group(1) + "]" : "";
+        if (!image.isEmpty()) s = m.replaceAll(" ").replaceAll("\\s+", " ").strip();
+        return ((s.length() > max ? s.substring(0, max) : s) + image).strip();
     }
 
     private static String shorten(String s) {

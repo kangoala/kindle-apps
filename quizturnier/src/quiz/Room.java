@@ -406,7 +406,7 @@ class Room {
         }
         if (r.shownAt == 0) {
             // Holt das Handy die Frage nicht ab, läuft die Zeit nach kurzer Schonfrist trotzdem.
-            if (r.p.bot == 0 && now < r.openAt + (r.idx == 0 ? 10000 : 4000)) return;
+            if (r.p.bot == 0 && now < r.openAt + (!r.qs.get(r.idx).images().isEmpty() ? 15000 : r.idx == 0 ? 10000 : 4000)) return;
             r.shownAt = now;
             if (r.p.bot > 0) r.botAt = now + 1500 + rnd.nextInt(Math.max(1, Math.min(9000, seconds * 700) - 1500));
         }
@@ -598,7 +598,12 @@ class Room {
         return m;
     }
 
-    synchronized Map<String, Object> view(String token, String also) {
+    Map<String, Object> view(String token, String also) {
+        return view(token, also, -1);
+    }
+
+    /** loaded: Nummer der Frage, deren Bilder das Handy schon geladen hat. */
+    synchronized Map<String, Object> view(String token, String also, int loaded) {
         for (String t : also == null ? new String[0] : also.split(",")) {
             Player q = byToken(t);
             if (q != null) q.lastSeen = now();
@@ -619,10 +624,10 @@ class Room {
             Run mine = m.run(p), theirs = m.run(o);
             v.put("opp", map("name", o.name, "done", theirs.idx, "right", theirs.correct, "n", theirs.qs.size()));
             if (mine.done) return with(with(v, "view", "wait"), "me", score(mine));
-            return run(v, mine, now);
+            return run(v, mine, now, loaded);
         }
         if (p.practice != null) {
-            if (!p.practice.done) return run(v, p.practice, now);
+            if (!p.practice.done) return run(v, p.practice, now, loaded);
             v.put("practiceRun", score(p.practice));
         }
         // Letztes entschiedenes Duell des Spielers
@@ -665,14 +670,19 @@ class Room {
         return map("right", r.correct, "n", r.qs.size(), "done", r.idx, "ms", r.timeMs, "res", l);
     }
 
-    private Map<String, Object> run(Map<String, Object> v, Run r, long now) {
+    private Map<String, Object> run(Map<String, Object> v, Run r, long now, int loaded) {
         v.put("me", score(r));
         v.put("isPractice", r.practice);
         if (r.needStart && now >= r.openAt - 1000) return with(v, "view", "ready");
+        // Bilder werden vorab geladen; erst danach erscheint die Frage und die Zeit beginnt.
+        List<String> images = new ArrayList<>(r.qs.get(r.idx).images());
+        Collections.sort(images); // verrät die richtige Antwort nicht
+        if (!images.isEmpty() && r.shownAt == 0) v.put("load", map("idx", r.idx, "images", images));
         if (now < r.openAt) {
             v.put("startIn", r.openAt - now);
             return with(v, "view", r.idx == 0 ? "countdown" : "soon");
         }
+        if (r.shownAt == 0 && !images.isEmpty() && loaded != r.idx) return with(v, "view", "load");
         if (r.shownAt == 0) r.shownAt = now;
         Question q = r.qs.get(r.idx);
         List<String> four = new ArrayList<>();

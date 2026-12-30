@@ -52,6 +52,7 @@ public final class Main {
     private final boolean cloud;
     private int port;
     private boolean custom; // eigene Fragen geladen (nicht nur die Beispiele)
+    private final Map<String, Path> images = new java.util.concurrent.ConcurrentHashMap<>();
     private int tries = 30;
     private long triesAt;
 
@@ -59,6 +60,10 @@ public final class Main {
         this.dir = dir;
         this.cloud = cloud;
         key = hash("quizturnier:" + pin);
+        Files.createDirectories(dir.resolve("bilder"));
+        try (var l = Files.list(dir.resolve("bilder"))) {
+            l.filter(p -> Bank.IMAGE_ID.matcher(p.getFileName().toString()).matches()).forEach(p -> images.put(p.getFileName().toString(), p));
+        }
         Path f = dir.resolve("fragen.txt");
         custom = Files.exists(f);
         room.setBank(Bank.parse(custom ? Files.readString(f) : new String(resource("beispiel.txt"), StandardCharsets.UTF_8)));
@@ -196,6 +201,10 @@ public final class Main {
             String path = x.getRequestURI().getPath();
             x.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
             x.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+            if (path.startsWith("/bild/")) {
+                image(x, path.substring(6));
+                return;
+            }
             if (!path.startsWith("/api/")) {
                 page(x, path);
                 return;
@@ -240,8 +249,50 @@ public final class Main {
         x.getResponseHeaders().set("Cache-Control", "no-cache");
         x.getResponseHeaders().set("X-Frame-Options", "DENY");
         x.getResponseHeaders().set("Content-Security-Policy",
-                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src data:; frame-ancestors 'none'");
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src data:; frame-ancestors 'none'");
         send(x, 200, type, b);
+    }
+
+    private void image(HttpExchange x, String id) throws IOException {
+        Path p = images.get(id);
+        if (p == null) {
+            send(x, 404, "text/plain; charset=utf-8", "Dieses Bild gibt es nicht.".getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        byte[] b = Files.readAllBytes(p);
+        x.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
+        send(x, 200, b[0] == (byte) 0xFF ? "image/jpeg" : "image/png", b);
+    }
+
+    /** Speichert ein Bild; die Kennung ergibt sich aus dem Inhalt. */
+    private Object saveImage(String base64) throws IOException {
+        byte[] b;
+        try {
+            b = java.util.Base64.getDecoder().decode(base64);
+        } catch (IllegalArgumentException e) {
+            throw new Room.Oops("Das Bild ist beschädigt.");
+        }
+        boolean jpg = b.length > 100 && b[0] == (byte) 0xFF && b[1] == (byte) 0xD8;
+        boolean png = b.length > 60 && b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G';
+        if (!jpg && !png) throw new Room.Oops("Das ist kein JPG- oder PNG-Bild.");
+        String id = hash(b).substring(0, 16);
+        if (!images.containsKey(id)) {
+            if (images.size() >= 3000) throw new Room.Oops("Es sind zu viele Bilder gespeichert.");
+            Path p = dir.resolve("bilder").resolve(id), tmp = Files.createTempFile(dir, "bild", ".neu");
+            Files.write(tmp, b);
+            Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING);
+            images.put(id, p);
+        }
+        return Map.of("id", id);
+    }
+
+    /** Bilder, die in Fragen vorkommen, aber auf diesem Server fehlen. */
+    private List<String> missing() {
+        java.util.Set<String> s = new java.util.TreeSet<>();
+        synchronized (room) {
+            for (Bank.Question q : room.bank.all) for (String i : q.images()) if (!images.containsKey(i)) s.add(i);
+        }
+        return new ArrayList<>(s);
     }
 
     private static byte[] resource(String name) throws IOException {
@@ -290,7 +341,7 @@ public final class Main {
                 case "ping":
                     return Map.of("app", "quizturnier");
                 case "view":
-                    return room.view(t, p.get("also"));
+                    return room.view(t, p.get("also"), p.containsKey("loaded") ? num(p, "loaded") : -1);
                 case "board":
                     if (!room.mayWatch(p.get("c"), t)) throw new Room.Oops("Der Raum-Code stimmt nicht.");
                     return room.board();
@@ -346,6 +397,7 @@ public final class Main {
                 v.put("urls", cloud ? List.of() : urls());
                 v.put("cloud", cloud);
                 v.put("custom", custom);
+                v.put("missing", missing());
                 return v;
             }
             if (path.equals("fragen")) return bankText();
@@ -364,6 +416,9 @@ public final class Main {
             case "pruefen" -> {
                 Bank b = Bank.parse(p.getOrDefault("text", ""));
                 return Map.of("count", b.all.size(), "errors", b.errors, "text", b.text());
+            }
+            case "bild" -> {
+                return saveImage(p.getOrDefault("data", ""));
             }
             case "fragen" -> {
                 return saveBank(p);
@@ -403,9 +458,13 @@ public final class Main {
     }
 
     private static String hash(String s) {
+        return hash(s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String hash(byte[] data) {
         try {
             StringBuilder sb = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))) sb.append(String.format("%02x", b));
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

@@ -42,7 +42,8 @@
     get('state').then(function (s) {
       offline(false);
       st = s;
-      if (geprueft !== s.epoch) { geprueft = s.epoch; wiederherstellen(); } // neue Kennung = Server wurde neu gestartet
+      if (geprueft !== s.epoch) { geprueft = s.epoch; versucht = {}; wiederherstellen(); } // neue Kennung = Server wurde neu gestartet
+      nachliefern();
       zeige();
       timer = setTimeout(hole, 1000);
     }, function (e) {
@@ -59,9 +60,60 @@
     tu('fragen', { rev: st.rev, text: k }).then(function (r) { if (r) melde(r.count + ' eigene Fragen wiederhergestellt.'); });
   }
 
+  // ---------- Bilder: Kopie in diesem Browser, damit sie nach einer Pause des Raums im Internet nicht fehlen
+  var versucht = {}, lade = null;
+  function lager() {
+    lade = lade || new Promise(function (ok, fail) {
+      var r = indexedDB.open('quizturnier', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('bilder'); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = fail;
+    });
+    return lade;
+  }
+  function imLager(art, id, wert) {
+    return lager().then(function (db) {
+      return new Promise(function (ok, fail) {
+        var s = db.transaction('bilder', art === 'put' ? 'readwrite' : 'readonly').objectStore('bilder'), r = art === 'put' ? s.put(wert, id) : s.get(id);
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = fail;
+      });
+    }).catch(function () { return null; });
+  }
+  function nachliefern() {
+    st.missing.forEach(function (id) {
+      if (versucht[id]) return;
+      versucht[id] = true;
+      imLager('get', id).then(function (d) { if (d) post('bild', { data: d }).catch(function () { delete versucht[id]; }); });
+    });
+  }
+  function hochladen(base64) {
+    return post('bild', { data: base64 }).then(function (r) { return imLager('put', r.id, base64).then(function () { return r.id; }); });
+  }
+  /** Verkleinert ein Foto oder einen Screenshot, damit es auf den Handys schnell da ist. */
+  function verkleinern(datei, max) {
+    return new Promise(function (ok, fail) {
+      var url = URL.createObjectURL(datei), b = new Image();
+      b.onload = function () {
+        var f = Math.min(1, max / Math.max(b.naturalWidth, b.naturalHeight)), c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = Math.max(1, Math.round(b.naturalWidth * f));
+        c.height = Math.max(1, Math.round(b.naturalHeight * f));
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(b, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      };
+      b.onerror = function () { URL.revokeObjectURL(url); fail({ message: 'Das Bild „' + datei.name + '“ kann der Browser nicht lesen. Bitte JPG oder PNG nehmen.' }); };
+      b.src = url;
+    });
+  }
+  function bildSpeichern(datei, max) { return verkleinern(datei, max || 800).then(hochladen); }
+
   function link() {
     var lokal = /^(localhost|127\.)/.test(location.hostname);
-    if (!lokal) return location.origin;
+    if (!lokal || st.cloud) return location.origin;
     if (st.urls.indexOf(adresse) < 0) adresse = st.urls[0] || null;
     return adresse;
   }
@@ -172,7 +224,7 @@
     if (!st.hard.length) return null;
     return el('div.panel', { style: 'margin-top:16px' }, el('h2', {}, 'Diese Fragen fielen schwer'),
       el('table', {}, el('tr', {}, el('th', {}, 'Frage'), el('th', {}, 'Richtige Antwort'), el('th', {}, 'Richtig')),
-        st.hard.map(function (h) { return el('tr', {}, el('td', {}, h.text), el('td', {}, h.right), el('td', {}, h.correct + ' von ' + h.asked)); })));
+        st.hard.map(function (h) { return el('tr', {}, el('td', {}, mitBild(h.text)), el('td', {}, mitBild(h.right)), el('td', {}, h.correct + ' von ' + h.asked)); })));
   }
 
   // ---------- Fragen
@@ -205,7 +257,7 @@
         themen.map(function (t) {
           var d = el('details', { open: offenesThema === t }, el('summary', {}, t + ' (' + nach['#' + t].length + ')'),
             nach['#' + t].map(function (q) {
-              return el('div.fragenzeile', {}, el('div', {}, q.text, el('div.small.soft', {}, '✓ ' + q.right + ' · ✗ ' + q.wrong.join(' · ✗ '))),
+              return el('div.fragenzeile', {}, el('div', {}, mitBild(q.text), el('div.small.soft', {}, '✓ ', mitBild(q.right), q.wrong.map(function (w) { return [' · ✗ ', mitBild(w)]; }))),
                 el('button.mini', { on: function () { formular(q); } }, 'Ändern'),
                 sicher('Löschen', 'Sicher?', function () { offenesThema = t; speichern(bank.list.filter(function (x) { return x !== q; }), 'Frage gelöscht.'); }, '.mini'));
             }),
@@ -221,15 +273,36 @@
 
   function formular(alt) {
     var f = $('formular');
-    var feld = function (id, name, wert) { return [el('label', { htmlFor: id }, name), el('input', { id: id, value: wert || '', autocomplete: 'off' })]; };
+    var bilder = {};
+    var feld = function (id, name, wert) {
+      if (id === 'ft') return [el('label', { htmlFor: id }, name), el('input', { id: id, value: wert || '', autocomplete: 'off' })];
+      var z = zerlege(wert), platz = el('span'), wahl = el('input', { type: 'file', accept: 'image/*', className: 'hidden', id: id + 'b' });
+      function zeigeBild(b) {
+        bilder[id] = b;
+        fill(platz, b ? [bildEl(b, '.klein'), el('button.mini', { type: 'button', title: 'Bild entfernen', on: function () { zeigeBild(null); } }, '✕')] :
+          el('button.mini', { type: 'button', on: function () { wahl.click(); } }, '🖼 Bild'));
+      }
+      function nimm(datei) {
+        bildSpeichern(datei, id === 'ff' ? 1000 : 600).then(zeigeBild, function (e) { melde(e.message); });
+      }
+      wahl.addEventListener('change', function () { if (wahl.files[0]) nimm(wahl.files[0]); wahl.value = ''; });
+      var text = el('input', { id: id, value: z.text, autocomplete: 'off' });
+      text.addEventListener('paste', function (e) { // Screenshot mit Strg+V einfügen
+        var d = e.clipboardData && Array.prototype.filter.call(e.clipboardData.files, function (x) { return /^image\//.test(x.type); })[0];
+        if (d) { e.preventDefault(); nimm(d); }
+      });
+      zeigeBild(z.bild);
+      return [el('label', { htmlFor: id }, name), el('div.feld', {}, text, platz, wahl)];
+    };
+    var inhaltVon = function (id) { return sauber($(id).value.replace(/\[bild:[^\]]*\]/gi, '') + (bilder[id] ? ' [bild:' + bilder[id] + ']' : '')); };
     var form = el('form', {}, el('h2', {}, alt ? 'Frage ändern' : 'Neue Frage'), feld('ft', 'Thema', alt ? alt.topic : offenesThema), feld('ff', 'Frage', alt && alt.text),
       feld('f0', 'Richtige Antwort', alt && alt.right), [1, 2, 3].map(function (i) { return feld('f' + i, 'Falsche Antwort ' + i, alt && alt.wrong[i - 1]); }),
       el('div.row', { style: 'margin-top:14px' }, el('button.main', {}, 'Speichern'), alt ? el('button', { type: 'button', on: function () { formular(null); } }, 'Abbrechen') : null));
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var q = { topic: sauber($('ft').value) || 'Allgemein', text: sauber($('ff').value), right: sauber($('f0').value), wrong: [1, 2, 3].map(function (i) { return sauber($('f' + i).value); }) };
+      var q = { topic: sauber($('ft').value) || 'Allgemein', text: inhaltVon('ff'), right: inhaltVon('f0'), wrong: [1, 2, 3].map(function (i) { return inhaltVon('f' + i); }) };
       var vier = [q.right].concat(q.wrong);
-      if (!q.text || vier.some(function (x) { return !x; })) return melde('Bitte Frage und alle vier Antworten ausfüllen.');
+      if (!q.text || vier.some(function (x) { return !x; })) return melde('Bitte Frage und alle vier Antworten ausfüllen, mit Text oder Bild.');
       if (vier.some(function (x, i) { return vier.indexOf(x) !== i; })) return melde('Zwei Antworten sind gleich.');
       if (bank.list.some(function (x) { return x !== alt && x.topic === q.topic && x.text === q.text; })) return melde('Diese Frage gibt es in dem Thema schon.');
       offenesThema = q.topic;
@@ -247,11 +320,36 @@
       var r = new FileReader();
       r.onload = function () {
         if (art === 'utf-8' && r.result.indexOf('\uFFFD') >= 0) return lese(f, 'windows-1252'); // ältere Excel-Dateien
-        text.value = r.result;
-        pruefe();
+        bilderAus(r.result).then(function (t) { text.value = t; pruefe(); }, function (e) { melde(e.message); });
       };
       r.readAsText(f, art);
     }
+    // Eine Sicherungsdatei enthält die Bilder als Zeilen „#bild Kennung Daten“.
+    function bilderAus(t) {
+      var daten = [];
+      t = t.replace(/^#bild ([0-9a-f]{16}) (\S+)[ \t]*\r?\n?/gm, function (_, id, d) { daten.push(d); return ''; });
+      if (daten.length) melde(daten.length + ' Bilder werden geladen …');
+      return daten.reduce(function (p, d) { return p.then(function () { return hochladen(d); }); }, Promise.resolve()).then(function () { return t; });
+    }
+    var bilder = el('input', { type: 'file', id: 'eb', accept: 'image/*', multiple: true });
+    bilder.addEventListener('change', function () {
+      var l = Array.prototype.slice.call(bilder.files), n = 0;
+      if (!l.length) return;
+      melde(l.length + (l.length === 1 ? ' Bild wird' : ' Bilder werden') + ' geladen …');
+      l.reduce(function (p, d) {
+        return p.then(function () { return bildSpeichern(d); }).then(function (id) {
+          text.value = text.value.replace(/\[bild:\s*([^\]|]*?)\s*\]/gi, function (ganz, name) {
+            if (name.toLowerCase() !== d.name.toLowerCase()) return ganz;
+            n++;
+            return '[bild:' + id + ']';
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        bilder.value = '';
+        if (!n) return melde('Keiner der Dateinamen kommt im Text vor.');
+        pruefe();
+      }, function (e) { melde(e.message); });
+    });
     function pruefe() {
       if (!text.value.trim()) return melde('Bitte zuerst Fragen einfügen oder eine Datei wählen.');
       post('pruefen', { text: text.value }).then(function (r) {
@@ -271,16 +369,48 @@
     }
     fill($('einlesen'), el('h2', {}, 'Viele Fragen auf einmal'),
       el('label', { htmlFor: 'et' }, 'Hier einfügen, zum Beispiel aus Excel oder Word'), text, el('label', { htmlFor: 'ed' }, 'oder Textdatei bzw. CSV-Datei wählen'), datei,
+      el('label', { htmlFor: 'eb' }, 'Bilder, die im Text als [bild:dateiname.jpg] stehen (mehrere auf einmal)'), bilder,
       el('div.row', { style: 'margin-top:12px' }, el('button.main', { on: pruefe }, 'Prüfen')), erg,
       el('details', {}, el('summary', {}, 'Welche Schreibweisen gehen?'),
         el('p', {}, 'Aus Excel: Spalten Frage, richtige Antwort und drei falsche Antworten. Steht davor noch eine Spalte mit dem Thema, wird sie erkannt. Einfach markieren, kopieren und einfügen.'),
         el('p', {}, 'Aus Word: Frage in eine Zeile, darunter die vier Antworten. Hinter die richtige kommt ein Stern *.'),
-        el('p', {}, 'Als Text: Frage | richtig | falsch | falsch | falsch. Eine Zeile „Thema: Name“ beginnt ein neues Thema.')));
+        el('p', {}, 'Als Text: Frage | richtig | falsch | falsch | falsch. Eine Zeile „Thema: Name“ beginnt ein neues Thema.'),
+        el('p', {}, 'Mit Bildern: An die Stelle des Bildes [bild:zahnrad.jpg] schreiben, bei der Frage oder bei einer Antwort. Danach oben die Bilddateien auswählen. Bilder direkt aus Word oder Excel werden nicht mitkopiert.')));
   }
 
   function sicherung() {
-    var a = el('a.btn', { download: 'quizturnier-fragen.txt', href: URL.createObjectURL(new Blob(['\uFEFF' + bank.text.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' })) }, 'Fragen als Datei sichern');
-    return el('div.panel', {}, el('h2', {}, 'Sicherung'), el('p.small.soft', {}, 'Die Datei kann oben jederzeit wieder eingelesen werden, auch an einem anderen Gerät.'), a);
+    var knopf = el('button', {
+      on: function () {
+        var ids = {};
+        (bank.text.match(/\[bild:[0-9a-f]{16}\]/g) || []).forEach(function (x) { ids[x.slice(6, 22)] = true; });
+        knopf.disabled = true;
+        var teile = [], fehlt = 0;
+        Object.keys(ids).reduce(function (p, id) {
+          return p.then(function () { return holeBild(id); }).then(function (d) { if (d) teile.push('#bild ' + id + ' ' + d); else fehlt++; });
+        }, Promise.resolve()).then(function () {
+          knopf.disabled = false;
+          var t = '\uFEFF' + bank.text + (teile.length ? '\n' + teile.join('\n') + '\n' : '');
+          var a = el('a', { download: 'quizturnier-fragen.txt', href: URL.createObjectURL(new Blob([t.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' })) });
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          if (fehlt) melde(fehlt + ' Bilder fehlen und sind nicht in der Sicherung.');
+        });
+      }
+    }, 'Fragen als Datei sichern');
+    return el('div.panel', {}, el('h2', {}, 'Sicherung'), el('p.small.soft', {}, 'Die Datei enthält alle Fragen und Bilder. Sie kann oben jederzeit wieder eingelesen werden, auch an einem anderen Gerät.'), knopf);
+  }
+  /** Bild als Text (Base64): aus dem Lager dieses Browsers oder vom Raum. */
+  function holeBild(id) {
+    return imLager('get', id).then(function (d) {
+      return d || fetch('/bild/' + id).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+        return new Promise(function (ok) {
+          var r = new FileReader();
+          r.onload = function () { var x = r.result.split(',')[1]; imLager('put', id, x).then(function () { ok(x); }); };
+          r.readAsDataURL(b);
+        });
+      }).catch(function () { return null; });
+    });
   }
 
   if (key) hole(); else anmelden();

@@ -123,6 +123,30 @@ public class TurnierTest {
         ok(b.all.get(0).topic.equals("Metall") && b.all.get(1).text.equals("Was ist; schwer?"), "Spalten");
         ok(b.all.get(2).right.equals("sichtbare Kante") && b.all.get(2).text.equals("Welche Linie ist breit?") && b.all.get(2).topic.equals("Technik: Zeichnen"), "Block");
         ok(Bank.parse(b.text()).text().equals(b.text()), "Rundreise");
+        // Bilder: Zeit läuft erst, wenn das Handy sie geladen hat
+        Bank bb = Bank.parse("Was ist das? [Bild: 0123456789abcdef ] | [bild:aaaaaaaaaaaaaaaa] | [bild:bbbbbbbbbbbbbbbb] Rad | Luft | Öl\nX [bild:rad.jpg]|1|2|3|4");
+        ok(bb.all.size() == 1 && bb.errors.size() == 1 && bb.errors.get(0).contains("rad.jpg"), "Bilder " + bb.errors);
+        ok(bb.all.get(0).images().size() == 3 && bb.all.get(0).wrong.get(0).equals("Rad [bild:bbbbbbbbbbbbbbbb]"), "Bildkennungen " + bb.all.get(0).images());
+        ok(Bank.parse(bb.text()).text().equals(bb.text()), "Rundreise mit Bild");
+        Room g = room();
+        g.setBank(bb);
+        g.questions = 1;
+        Room.Player u = g.join(g.code, "Uta", "1"), w = g.join(g.code, "Willi", "2");
+        g.start();
+        ok(g.view(u.token, null).containsKey("load"), "Bilder schon im Countdown");
+        clock += Room.COUNTDOWN;
+        ok("load".equals(g.view(u.token, null).get("view")), "wartet auf Bilder");
+        clock += 3000;
+        ok("question".equals(g.view(u.token, null, 0).get("view")), "Frage nach dem Laden");
+        clock += 1000;
+        g.answer(u.token, 0, g.rounds.get(0).matches.get(0).run(u).perms.get(0).indexOf(0), 1000);
+        ok(g.rounds.get(0).matches.get(0).run(u).timeMs == 1000, "Ladezeit zählt nicht");
+        g.view(w.token, null);
+        clock += 11100;
+        g.view(w.token, null);
+        clock += 100;
+        g.tick();
+        ok("question".equals(g.view(w.token, null).get("view")), "lädt es nie, geht es trotzdem weiter");
         System.out.println("Alles in Ordnung, " + checks + " Prüfungen.");
     }
 }

@@ -59,7 +59,7 @@
     clearTimeout(timer);
     timer = setTimeout(schleife, ms);
   }
-  function aktiv(v) { return v && /^(question|countdown|soon)$/.test(v.view); }
+  function aktiv(v) { return v && /^(question|countdown|soon|load)$/.test(v.view); }
 
   function schleife() {
     clearTimeout(timer);
@@ -74,7 +74,7 @@
     var wen = dran >= 0 ? [dran] : ich.map(function (_, i) { return i; });
     Promise.all(wen.map(function (i) {
       var also = ich.filter(function (_, j) { return j !== i; }).map(function (p) { return p.t; }).join(',');
-      return api('GET', 'view', { t: ich[i].t, also: also }).then(function (v) { sichten[i] = v; });
+      return api('GET', 'view', { t: ich[i].t, also: also, loaded: geladen[ich[i].t] === undefined ? -1 : geladen[ich[i].t] }).then(function (v) { sichten[i] = v; ladeBilder(ich[i], v); });
     })).then(function () {
       laeuft = false;
       offline(false);
@@ -90,12 +90,34 @@
       if (sperre > Date.now()) return plane(sperre - Date.now());
       if (!dazu) zeige();
       var v = sichten[gewaehlt] || {};
-      plane(v.view === 'question' ? 1500 : v.view === 'countdown' || v.view === 'soon' ? Math.max(60, Math.min(1000, v.startIn)) : 1000);
+      plane(v.view === 'question' ? 1500 : v.view === 'countdown' || v.view === 'soon' ? Math.max(60, Math.min(1000, v.startIn)) : v.view === 'load' ? 250 : 1000);
     }, function () {
       laeuft = false;
       offline(true);
       plane(1500);
     });
+  }
+  /** Lädt die Bilder der nächsten Frage vorab und meldet danach, dass sie da sind. */
+  var geladen = {}, laedt = {}, vorrat = [];
+  function ladeBilder(p, v) {
+    if (v.view === 'question' || !v.load) { if (v.view !== 'question') { delete geladen[p.t]; delete laedt[p.t]; } return; }
+    var name = v.load.idx + ':' + v.load.images.join();
+    if (laedt[p.t] === name) return;
+    laedt[p.t] = name;
+    delete geladen[p.t];
+    var offen = v.load.images.length, zu = false;
+    function fertig() {
+      if (zu || laedt[p.t] !== name) return;
+      zu = true;
+      geladen[p.t] = v.load.idx;
+    }
+    vorrat = v.load.images.map(function (id) {
+      var b = new Image();
+      b.onload = b.onerror = function () { if (--offen === 0) fertig(); };
+      b.src = '/bild/' + id;
+      return b;
+    });
+    setTimeout(fertig, 10000);
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && ich.length) schleife(); });
 
@@ -114,7 +136,8 @@
     if (v.view === 'between' && Date.now() - baumZeit > 2500) holeBaum();
     if (neu === gezeigt) return;
     gezeigt = neu;
-    if (v.view === 'lobby') lobby(v);
+    if (v.view === 'load') fill(inhalt, el('h1.center', {}, 'Bild wird geladen …'));
+    else if (v.view === 'lobby') lobby(v);
     else if (v.view === 'countdown') countdown(v);
     else if (v.view === 'wait') warten(v);
     else if (v.view === 'between') zwischen(v);
@@ -193,11 +216,15 @@
     f.balken = el('i');
     f.zeit = el('div.zeit', {}, f.balken);
     f.gegner = el('p.small.soft', { style: 'min-height:1.4em' });
-    f.knoepfe = q.a.map(function (a, i) {
-      return el('button.antwort', { type: 'button', on: function () { antworte(f, i); } }, el('b', {}, 'ABCD'[i]), el('span', {}, a));
+    var frageTeile = zerlege(q.text), bunt = q.a.some(function (a) { return zerlege(a).bild; });
+    f.knoepfe = q.a.map(function (roh, i) {
+      var a = zerlege(roh);
+      return el('button.antwort', { type: 'button', on: function () { antworte(f, i); } }, el('b', {}, 'ABCD'[i]), a.bild ? bildEl(a.bild, '', 'Antwort ' + 'ABCD'[i]) : null, a.text ? el('span', {}, a.text) : null);
     });
     fill(inhalt, el('div.row.small.soft', {}, el('span.grow', {}, (v.isPractice ? 'Übung' : v.round) + ' · Frage ' + (q.idx + 1) + ' von ' + q.n), el('span', {}, q.topic)),
-      punkte(v.me, q.idx), f.zeit, el('div.frage', { lang: 'de' }, q.text), el('div.antworten', {}, f.knoepfe), f.gegner);
+      punkte(v.me, q.idx), f.zeit, frageTeile.text ? el('div.frage', { lang: 'de' }, frageTeile.text) : null,
+      frageTeile.bild ? el('button.fragebild', { type: 'button', title: 'Antippen zum Vergrößern', on: function () { gross(frageTeile.bild); } }, bildEl(frageTeile.bild, '', 'Bild zur Frage')) : null,
+      el('div.antworten' + (bunt ? '.bilder' : ''), {}, f.knoepfe), f.gegner);
     window.scrollTo(0, 0);
     gegner(v);
     requestAnimationFrame(uhr);
@@ -210,6 +237,10 @@
       else requestAnimationFrame(uhr);
     }
   }
+  function gross(id) {
+    var g = el('button', { id: 'gross', type: 'button', title: 'Schließen', on: function () { g.parentNode.removeChild(g); } }, bildEl(id, '', 'Bild zur Frage'));
+    document.body.appendChild(g);
+  }
   function gegner(v) {
     if (frage && frage.gegner && v.opp) frage.gegner.textContent = v.opp.name + ': ' + v.opp.right + ' richtig nach ' + v.opp.done + ' Fragen';
   }
@@ -217,6 +248,7 @@
   function antworte(f, i) {
     if (f.zu) return;
     f.zu = true;
+    if ($('gross')) $('gross').click();
     var ms = Math.round(performance.now() - f.seit), versuche = 0;
     f.knoepfe.forEach(function (b, j) { b.disabled = true; if (j === i) b.style.opacity = 1; });
     sperre = Date.now() + 20000;

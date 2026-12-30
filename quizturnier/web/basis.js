@@ -54,6 +54,16 @@ function offline(an) {
   if (an && !o) document.body.insertBefore(el('div', { id: 'offline', role: 'status' }, 'Keine Verbindung zum Raum. Ich versuche es weiter …'), document.body.firstChild);
   if (!an && o) o.parentNode.removeChild(o);
 }
+/** Texte dürfen ein Bild enthalten: „Was ist das? [bild:0123456789abcdef]“. */
+function zerlege(s) {
+  var m = /\[bild:([0-9a-f]{16})\]/.exec(s || '');
+  return { text: m ? s.replace(m[0], '').trim() : s || '', bild: m ? m[1] : null };
+}
+function bildEl(id, klasse, alt) { return el('img' + (klasse || ''), { src: '/bild/' + id, alt: alt || 'Bild', draggable: false }); }
+function mitBild(s) {
+  var z = zerlege(s);
+  return [z.text, z.bild ? bildEl(z.bild, '.klein') : null];
+}
 var speicher = {
   get: function (k) { try { return localStorage.getItem('quiz.' + k); } catch (e) { return null; } },
   set: function (k, v) { try { if (v === null) localStorage.removeItem('quiz.' + k); else localStorage.setItem('quiz.' + k, v); return true; } catch (e) { return false; } }

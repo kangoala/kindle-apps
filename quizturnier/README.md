@@ -12,7 +12,11 @@ K.-o.-Turnier mit Auswahlfragen für eine Schulklasse. Die Schüler spielen im B
 - Es gewinnt, wer mehr richtig hat; bei Gleichstand die kürzere Gesamtzeit, danach das Los.
 - Wer länger als 20 Sekunden weg ist, während der Gegner fertig ist: offene Fragen zählen als falsch.
 
+## Bilder
+Ein Bild steht als `[bild:Kennung]` in Frage oder Antwort; beim Einlesen geht auch `[bild:dateiname.jpg]`. Der Lehrer-Browser verkleinert
+die Bilder und behält eine Kopie. Die Zeit einer Frage beginnt erst, wenn das Handy ihre Bilder geladen hat.
+
 ## Aufbau
 `src/quiz` Server (reines Java, ohne Bibliotheken), `web` Seiten für Schüler, Lehrer und Beamer, `test` Prüfungen
-(`TurnierTest.java` Regeln, `klasse.js` ganze Klasse im Browser). Bauen: `./bauen.sh`.
+(`TurnierTest.java` Regeln, `klasse.js` ganze Klasse im Browser, `bilder.js` Bilder und Sicherung). Bauen: `./bauen.sh`.
 Fremde Teile: `web/qrcode.js` (Kazuhiko Arase, MIT), `web/nosleep.js` (Rich Tibbett, MIT).
