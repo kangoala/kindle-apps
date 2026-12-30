@@ -250,7 +250,7 @@
         el('select', { id: 'tage', onchange: function () { einstellen({ days: +this.value }); } }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 17, 20, 34].map(function (w) {
           return el('option', { value: w, selected: w === st.days }, w ? String(w) : 'Jeder gegen jeden' + (n > 1 ? ' (' + (n % 2 ? n : n - 1) + ')' : ''));
         })),
-        haken('Die besten vier spielen Halbfinale und Finale', st.finals, function (x) { einstellen({ finals: x }); }),
+        ende(),
         n > 2 && n % 2 ? el('p.small.gold', {}, 'Ungerade Spielerzahl: An jedem Spieltag hat einer spielfrei und bekommt keine Punkte. Mit einem Computer-Spieler geht es auf.') : null,
         n > 1 && tage > (n % 2 ? n : n - 1) ? el('p.small.gold', {}, 'Bei ' + n + ' Spielern wiederholen sich Paarungen nach ' + (n % 2 ? n : n - 1) + ' Spieltagen.') : null) : null,
       el('div.row', {}, el('div.grow', {}, el('label', { htmlFor: 'n' }, 'Fragen je Duell'), wahl('n', [3, 5, 7, 9, 11, 13, 15], st.n, '', function (w) { einstellen({ n: +w }); })),
@@ -267,6 +267,12 @@
       el('button.main', { style: 'width:100%;font-size:1.25rem;margin-top:8px', disabled: n < 2, on: function () { schlaf(); tu('start'); } }, n < 2 ? 'Mindestens 2 Spieler nötig' : 'Turnier starten'));
     return el('div.zwei', {}, el('div', {}, beitritt, spieler), el('div', {}, regeln, namensPanel()));
   }
+  /** Wie die Liga endet; lässt sich bis zum Schluss des letzten Spieltags umstellen. */
+  function ende() {
+    return el('div', {}, el('label', {}, 'Nach dem letzten Spieltag'),
+      umschalter([[false, 'Tabellenerster ist Meister'], [true, 'Halbfinale und Finale']], st.finals, function (x) { einstellen({ finals: x }); }),
+      el('p.small.soft', {}, st.finals ? 'Die besten vier der Tabelle spielen Halbfinale (1. gegen 4., 2. gegen 3.) und Finale.' : 'Die Tabelle entscheidet, es gibt keine weiteren Spiele.'));
+  }
   function ligaplan(n) {
     var l = [], t = st.days || (n % 2 ? n : n - 1);
     for (var i = 1; i <= t; i++) l.push('Spieltag ' + i);
@@ -274,7 +280,7 @@
   }
   function ligatext(n) {
     var t = st.days || (n % 2 ? n : n - 1);
-    return t + (t === 1 ? ' Spieltag' : ' Spieltage') + (st.finals ? n > 3 ? ', Halbfinale, Finale' : ', Finale' : ', dann gewinnt der Tabellenerste');
+    return t + (t === 1 ? ' Spieltag' : ' Spieltage') + (st.finals ? n > 3 ? ', Halbfinale, Finale' : ', Finale' : ', dann ist der Tabellenerste Meister');
   }
 
   // ---------- Namen der Spieler
@@ -367,7 +373,7 @@
       el('button.main', { style: 'font-size:1.2rem', on: function () { schlaf(); tu('next'); } }, r.name + ' starten'));
     else knopf = el('div.row', { style: 'justify-content:center' }, el('button.main', { on: function () { tu('lobby'); } }, 'Neues Turnier mit denselben Schülern'),
       sicher('Raum leeren und neuen Code', 'Alle Schüler entfernen?', function () { tu('newroom'); }));
-    return el('div', {}, el('div.panel', { style: 'margin-bottom:16px' }, st.state === 'FINISHED' ? siegerehrung(st) : null, knopf), nachruecker(st), turnierbaum(st),
+    return el('div', {}, el('div.panel', { style: 'margin-bottom:16px' }, st.state === 'FINISHED' ? siegerehrung(st) : null, knopf, r.day && st.state !== 'FINISHED' ? ende() : null), nachruecker(st), turnierbaum(st),
       st.state === 'FINISHED' ? auswertung() : null,
       el('details', { id: 'leute', style: 'margin-top:18px' }, el('summary', {}, 'Teilnehmer (' + st.players.length + '), Raum-Code ' + st.code), leute()),
       el('div.row', { style: 'margin-top:12px' }, haken('Nächste Runde startet von selbst', st.auto, function (x) { einstellen({ auto: x }); }),

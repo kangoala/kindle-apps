@@ -57,7 +57,16 @@ const start = async () => {
     });
     for (let r = 0; r < 4; r++) {
       const k = L.locator(`button.main:text-is("${['Spieltag 2', 'Spieltag 3', 'Halbfinale', 'Finale'][r]} starten")`); await k.waitFor({ timeout: 40000 });
-      if (r === 1) { await B.waitForTimeout(1300); await B.screenshot({ path: out + '/Beamer-Liga.png' }); await S[0].waitForTimeout(4500); await S[0].screenshot({ path: out + '/Handy-Liga.png', fullPage: true }); }
+      if (r === 1) { await B.waitForTimeout(1300); await B.screenshot({ path: out + '/Beamer-Liga.png' }); await S[0].waitForTimeout(4500); await S[0].screenshot({ path: out + '/Handy-Liga.png', fullPage: true });
+        const h = S[0]; // Rückblick: früherer Spieltag, dann eigene Antworten
+        await h.click('text=Ergebnisse aller Spieltage'); await h.waitForSelector('#blatt h2:text-is("Spieltag 2")');
+        await h.click('.tage button[aria-label="Spieltag 1"]'); await h.waitForSelector('#blatt h2:text-is("Spieltag 1")');
+        must(await h.locator('#blatt .paar').count() === 3 && await h.locator('#blatt .paar.mein').count() === 1, 'Spieltag 1'); await h.screenshot({ path: out + '/Handy-Spieltage.png' });
+        await h.click('text=Meine Fragen und Antworten'); await h.waitForSelector('.rueck'); must(await h.locator('.rueck').count() === 3 && await h.locator('.rueck li.r').count() === 3, 'Rückblick');
+        await h.waitForTimeout(2500); await h.screenshot({ path: out + '/Handy-Rueckblick.png', fullPage: true });
+        await h.locator('#blatt button.voll').first().click(); await h.waitForSelector('#blatt h2:text-is("Spieltag 1")'); await h.locator('#blatt button.voll').first().click();
+        await h.click('text=Fragen und Antworten ansehen'); await h.waitForSelector('.rueck'); // bleibt offen: das nächste Duell muss trotzdem erscheinen
+        await L.screenshot({ path: out + '/Lehrer-Liga.png' }); }
       await k.click();
     }
     await L.waitForSelector('text=Turniersieg', { timeout: 40000 }); fertig = true; await Promise.all(alle);

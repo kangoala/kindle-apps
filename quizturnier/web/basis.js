@@ -122,8 +122,8 @@ function seite(m, s, live) {
   return el('div.seite' + (m.decided && !m.draw && m.reason !== 'spielfrei' ? s.won ? '.sieg' : '.aus' : ''), {},
     wappen(s.w), el('span', { title: s.name }, s.name), el('em', {}, info), el('b', {}, s.right >= 0 ? s.right : ''));
 }
-function paar(m, live) {
-  return el('div.paar' + (live && !m.decided ? '.live' : ''), { title: m.reason }, seite(m, m.a, live), seite(m, m.b, live));
+function paar(m, live, ich) {
+  return el('div.paar' + (ich && (m.a && m.a.name === ich || m.b && m.b.name === ich) ? '.mein' : '') + (live && !m.decided ? '.live' : ''), { title: m.reason }, seite(m, m.a, live), seite(m, m.b, live));
 }
 function rundenName(n) {
   return { 1: 'Finale', 2: 'Halbfinale', 4: 'Viertelfinale', 8: 'Achtelfinale', 16: 'Sechzehntelfinale' }[n] || 'Runde der letzten ' + 2 * n;
@@ -146,8 +146,8 @@ function turnierbaum(b) {
   var baum = el('div.baum', {}, cols.map(function (c) { return el('div.spalte', {}, el('h3', {}, c.name), el('div.paare', {}, c.m)); }));
   return b.table.length ? el('div', {}, baum, el('div', { style: 'margin-top:20px' }, tabelle(b))) : baum;
 }
-function runde(r, live) {
-  return el('div', {}, el('h2.center', {}, r.name), el('div.raster', {}, r.matches.map(function (m) { return paar(m, live); })));
+function runde(r, live, ich) {
+  return el('div', {}, el('h2.center', {}, r.name), el('div.raster', {}, r.matches.map(function (m) { return paar(m, live, ich); })));
 }
 /** Liga-Tabelle; ich = eigener Name zum Hervorheben. */
 function tabelle(b, ich) {
@@ -168,6 +168,6 @@ function nachruecker(b) {
 }
 function siegerehrung(b) {
   var f = b.rounds[b.rounds.length - 1], m = f && f.matches[0], zweiter = f && f.day ? b.table[1] : m && (m.a && m.a.won ? m.b : m.a), sieger = f && f.day ? b.table[0] : m && (m.a && m.a.won ? m.a : m.b);
-  return el('div.sieger', {}, el('p', {}, '🏆 Turniersieg'), el('div.big', {}, b.champion && sieger ? wappen(sieger.w) : null, ' ', b.champion || 'Niemand'),
+  return el('div.sieger', {}, el('p', {}, f && f.day ? '🏆 Meister' : '🏆 Turniersieg'), el('div.big', {}, b.champion && sieger ? wappen(sieger.w) : null, ' ', b.champion || 'Niemand'),
     b.champion && zweiter ? el('p.soft', {}, 'Platz 2: ' + zweiter.name) : null);
 }

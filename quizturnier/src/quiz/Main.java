@@ -355,6 +355,10 @@ public final class Main {
                     return Map.of("app", "quizturnier");
                 case "view":
                     return room.view(t, p.get("also"), p.containsKey("loaded") ? num(p, "loaded") : -1);
+                case "runde":
+                    return room.results(t, num(p, "i"));
+                case "rueckblick":
+                    return room.review(t, num(p, "i"));
                 case "raum":
                     return room.entrance(p.get("c"));
                 case "board":

@@ -2,6 +2,7 @@ package quiz;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,6 +50,7 @@ class Room {
         final List<List<Integer>> perms = new ArrayList<>();
         final boolean practice;
         final int[] result; // 0 offen, 1 richtig, 2 falsch, 3 Zeit abgelaufen
+        final int[] choice; // angetippte Antwort in der gezeigten Reihenfolge, -1 = keine
         int idx, correct;
         long timeMs, openAt, shownAt, botAt;
         boolean needStart, done;
@@ -61,6 +63,8 @@ class Room {
             this.openAt = openAt;
             this.practice = practice;
             result = new int[qs.size()];
+            choice = new int[qs.size()];
+            Arrays.fill(choice, -1);
             for (int i = 0; i < qs.size(); i++) {
                 List<Integer> l = new ArrayList<>(List.of(0, 1, 2, 3));
                 Collections.shuffle(l, rnd);
@@ -551,7 +555,7 @@ class Room {
 
     private void record(Run r, int choice, long ms, long now) {
         List<Integer> perm = r.perms.get(r.idx);
-        r.lastChoice = choice;
+        r.lastChoice = r.choice[r.idx] = choice;
         r.lastRight = perm.indexOf(0);
         boolean ok = choice >= 0 && perm.get(choice) == 0;
         r.result[r.idx] = ok ? 1 : choice < 0 ? 3 : 2;
@@ -783,6 +787,7 @@ class Room {
         Round r = current();
         Match m = match(p);
         v.put("round", r.name);
+        v.put("played", played());
         if (state == State.ROUND && m != null && !m.decided) {
             Player o = m.other(p);
             Run mine = m.run(p), theirs = m.run(o);
@@ -803,7 +808,7 @@ class Room {
             Round x = rounds.get(i);
             for (Match y : x.matches) {
                 if (!y.decided || y.a != p && y.b != p) continue;
-                Map<String, Object> last = map("round", x.name, "liga", x.day > 0, "draw", y.draw, "won", y.winner == p, "reason", y.reason,
+                Map<String, Object> last = map("i", i, "round", x.name, "liga", x.day > 0, "draw", y.draw, "won", y.winner == p, "reason", y.reason,
                         "lucky", x.lucky.contains(p),
                         "open", x.preliminary && x == r && state == State.ROUND && y.winner != p, "opp", y.other(p) == null ? null : y.other(p).name);
                 if (y.ra != null) {
@@ -854,9 +859,7 @@ class Room {
         if (r.shownAt == 0 && !images.isEmpty() && loaded != r.idx) return with(v, "view", "load");
         if (r.shownAt == 0) r.shownAt = now;
         Question q = r.qs.get(r.idx);
-        List<String> four = new ArrayList<>();
-        for (int i : r.perms.get(r.idx)) four.add(i == 0 ? q.right : q.wrong.get(i - 1));
-        v.put("q", map("idx", r.idx, "n", r.qs.size(), "topic", q.topic, "text", q.text, "a", four,
+        v.put("q", map("idx", r.idx, "n", r.qs.size(), "topic", q.topic, "text", q.text, "a", four(r, r.idx),
                 "left", Math.max(0, r.shownAt + seconds * 1000L - now), "limit", seconds * 1000L));
         return with(v, "view", "question");
     }
@@ -867,13 +870,7 @@ class Room {
         List<Object> rs = new ArrayList<>();
         for (Round r : rounds) {
             if (r.day > 0 && r != current()) continue; // frühere Spieltage stecken in der Tabelle
-            List<Object> ms = new ArrayList<>();
-            for (Match m : r.matches) {
-                ms.add(map("a", side(m, m.a), "b", side(m, m.b), "decided", m.decided, "draw", m.draw, "reason", m.decided ? m.reason : ""));
-            }
-            List<String> lucky = new ArrayList<>();
-            for (Player p : r.lucky) lucky.add(p.name);
-            rs.add(map("name", r.name, "day", r.day, "pre", r.preliminary, "matches", ms, "lucky", lucky));
+            rs.add(round(r));
         }
         List<Object> names = new ArrayList<>();
         for (Player p : players) names.add(map("id", p.id, "name", p.name, "w", crest(p), "on", online(p), "bot", p.bot, "in", p.in));
@@ -890,6 +887,58 @@ class Room {
                 "startIn", state == State.ROUND ? Math.max(0, roundStart - now) : 0,
                 "autoIn", state == State.PAUSE && auto ? Math.max(0, pauseSince + AUTO_PAUSE - now) : -1,
                 "n", questions, "seconds", seconds, "practice", ranking());
+    }
+
+    private Map<String, Object> round(Round r) {
+        List<Object> ms = new ArrayList<>();
+        for (Match m : r.matches) {
+            ms.add(map("a", side(m, m.a), "b", side(m, m.b), "decided", m.decided, "draw", m.draw, "reason", m.decided ? m.reason : ""));
+        }
+        List<String> lucky = new ArrayList<>();
+        for (Player p : r.lucky) lucky.add(p.name);
+        return map("name", r.name, "day", r.day, "pre", r.preliminary, "matches", ms, "lucky", lucky);
+    }
+
+    /** So viele Runden sind gespielt oder laufen gerade. */
+    private int played() {
+        return state == State.LOBBY ? 0 : state == State.PAUSE ? rounds.size() - 1 : rounds.size();
+    }
+
+    /** Ergebnisse einer gespielten Runde zum Nachschlagen; i = -1 ist die letzte. */
+    synchronized Map<String, Object> results(String token, int i) {
+        Player p = need(token);
+        tick();
+        int n = played();
+        if (n == 0) throw new Oops("Es gibt noch keine Ergebnisse.");
+        if (i < 0 || i >= n) i = n - 1;
+        List<String> names = new ArrayList<>();
+        for (Round r : rounds.subList(0, n)) names.add(r.name);
+        boolean mine = false;
+        for (Match m : rounds.get(i).matches) if ((m.a == p || m.b == p) && m.decided && m.ra != null) mine = true;
+        return map("i", i, "names", names, "live", state == State.ROUND && i == n - 1, "round", round(rounds.get(i)), "mine", mine);
+    }
+
+    /** Fragen und eigene Antworten eines Duells, erst wenn es entschieden ist: Bis dahin spielt der Gegner vielleicht noch dieselben Fragen. */
+    synchronized Map<String, Object> review(String token, int i) {
+        Player p = need(token);
+        tick();
+        if (i >= 0 && i < played()) for (Match m : rounds.get(i).matches) {
+            if (m.a != p && m.b != p || !m.decided || m.ra == null) continue;
+            Run r = m.run(p);
+            List<Object> l = new ArrayList<>();
+            for (int k = 0; k < r.qs.size(); k++) {
+                Question q = r.qs.get(k);
+                l.add(map("topic", q.topic, "text", q.text, "a", four(r, k), "right", r.perms.get(k).indexOf(0), "choice", r.choice[k]));
+            }
+            return map("i", i, "round", rounds.get(i).name, "opp", m.other(p).name, "me", score(r), "them", score(m.run(m.other(p))), "qs", l);
+        }
+        throw new Oops("Dieses Duell kann man nicht ansehen.");
+    }
+
+    private static List<String> four(Run r, int k) {
+        List<String> l = new ArrayList<>();
+        for (int i : r.perms.get(k)) l.add(i == 0 ? r.qs.get(k).right : r.qs.get(k).wrong.get(i - 1));
+        return l;
     }
 
     private Object side(Match m, Player p) {
@@ -942,13 +991,14 @@ class Room {
             int i = l.indexOf('=');
             if (i > 0 && crests.size() < 500 && Bank.IMAGE_ID.matcher(l.substring(i + 1)).matches()) crests.put(Names.plain(l.substring(0, i)), l.substring(i + 1));
         }
+        // Ob es Halbfinale und Finale gibt, darf sich der Lehrer bis zum Ende des letzten Spieltags überlegen.
+        if (state == State.LOBBY || state != State.FINISHED && current().day > 0) finals = "1".equals(p.get("finals"));
         if (state != State.LOBBY) return; // Spielregeln bleiben während des Turniers gleich
         questions = Math.max(3, Math.min(20, Integer.parseInt(p.getOrDefault("n", "9"))));
         seconds = Math.max(5, Math.min(120, Integer.parseInt(p.getOrDefault("seconds", "20"))));
         off.clear();
         off.addAll(List.of(p.getOrDefault("off", "").split("\n")));
         league = "1".equals(p.get("league"));
-        finals = "1".equals(p.get("finals"));
         days = Math.max(0, Math.min(38, Integer.parseInt(p.getOrDefault("days", "5"))));
         lists.clear();
         lists.addAll(List.of(p.getOrDefault("lists", "").split("\n")));

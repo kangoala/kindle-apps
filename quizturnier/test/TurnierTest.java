@@ -110,10 +110,29 @@ public class TurnierTest {
             if (left == n) ok(plus == minus, "Summe der Treffer");
             if (!r.finals) ok(r.champion.name.equals(t.get(0).get("name")), "Tabellenerster gewinnt");
         }
+        // Der Lehrer entscheidet erst am letzten Spieltag, dass es doch kein Finale gibt; alte Spieltage bleiben einsehbar
+        for (boolean fin : new boolean[]{false, true}) {
+            Room q = room();
+            Room.Player h = q.join(q.code, "Anna", "1");
+            for (int i = 0; i < 5; i++) q.addBot(70);
+            q.settings(Map.of("league", "1", "days", "2", "finals", fin ? "0" : "1", "n", "3"));
+            for (int d = 0; d < 2; d++) {
+                if (d == 0) q.start(); else q.next();
+                if (d == 1) q.settings(Map.of("finals", fin ? "1" : "0"));
+                q.endRound();
+            }
+            ok(q.state == (fin ? Room.State.PAUSE : Room.State.FINISHED), "Ende der Liga umgestellt");
+            for (int d = 0; d < 2; d++) {
+                Map<String, Object> e = q.results(h.token, d);
+                ok(((List<?>) e.get("names")).size() == 2 && ((Map<?, ?>) e.get("round")).get("name").equals("Spieltag " + (d + 1)), "früherer Spieltag");
+                ok(((List<?>) q.review(h.token, d).get("qs")).size() == 3, "Fragen von Spieltag " + (d + 1));
+                Json.of(e);
+            }
+        }
         // Namensliste
         Room r = room();
         r.fixedNames = Names.parse(Files.readString(Path.of("web/vereine.txt")), "");
-        ok(r.fixedNames.size() == 97, "Vereine " + r.fixedNames.size());
+        ok(r.fixedNames.size() == 102, "Vereine " + r.fixedNames.size());
         ok(r.fixedNames.stream().filter(e -> e.list().equals("3. Liga")).count() == 20, "3. Liga");
         r.settings(Map.of("listOnly", "1", "lists", "1. Bundesliga\nEigene Liste", "own", "Team Zahnrad\nTeam Ölkanne | ÖLK | #112233\n\nTeam Zahnrad"));
         ok(((List<?>) r.entrance(r.code).get("names")).size() == 20, "Auswahl");
@@ -162,6 +181,9 @@ public class TurnierTest {
         Room.Player x = r.join(r.code, "Anna", "1"), y = r.join(r.code, "Ben", "2");
         r.start();
         clock += Room.COUNTDOWN;
+        boolean early = false;
+        try { r.review(x.token, 0); early = true; } catch (Room.Oops e) { /* richtig */ }
+        ok(!early, "kein Rückblick während des Duells");
         for (int i = 0; i < 9; i++) {
             r.view(x.token, null);
             r.view(y.token, null);
@@ -175,6 +197,10 @@ public class TurnierTest {
             clock += Room.FEEDBACK;
         }
         ok(r.champion == x, "schneller gewinnt");
+        Map<String, Object> rb = r.review(x.token, 0);
+        for (Object o : (List<?>) rb.get("qs")) ok(((Map<?, ?>) o).get("choice").equals(((Map<?, ?>) o).get("right")), "Rückblick zeigt eigene Antwort");
+        ok(((List<?>) rb.get("qs")).size() == 9 && Boolean.TRUE.equals(r.results(x.token, -1).get("mine")), "Rückblick");
+        Json.of(rb);
         ok(r.rounds.get(0).matches.get(0).run(x).timeMs == 9 * 1900 && r.rounds.get(0).matches.get(0).run(y).timeMs == 9 * 5000, "Zeiten");
         // Beitritt
         for (String[] bad : new String[][]{{"0000", "Neu"}, {r.code, "anna"}, {r.code, " "}, {r.code, "abcdefghijklmnopqrstuvw"}}) {

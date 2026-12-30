@@ -7,6 +7,7 @@
   var sperre = 0;          // solange läuft die Rückmeldung zur letzten Frage
   var frage = null;        // {idx, t, seit, ende, limit}
   var timer, laeuft = false, dazu = false, gezeigt = '', wach = null, baumZeit = 0, baum = null;
+  var blatt = null;        // geöffneter Rückblick: {art: 'runde' | 'fragen', i, t, d (Daten), zurueck}
 
   try { ich = JSON.parse(speicher.get('ich') || '[]'); } catch (e) { ich = []; }
   var geraet = speicher.get('geraet');
@@ -190,10 +191,18 @@
     var v = sichten[gewaehlt];
     if (!v) return;
     kopf(!aktiv(v));
+    if (blatt && (v.view !== 'between' || blatt.t !== ich[gewaehlt].t)) { // das nächste Duell geht vor
+      blatt = null;
+      gezeigt = '';
+    }
     if (v.view === 'question') return zeigeFrage(v);
     frage = null;
     // Nur neu zeichnen, wenn sich etwas geändert hat, damit Knöpfe beim Antippen nicht verschwinden.
     var neu = JSON.stringify([gewaehlt, v, baum]);
+    if (blatt) {
+      if (blatt.art === 'runde' && (blatt.stand !== v.played + v.state || blatt.d && blatt.d.live && Date.now() - blatt.zeit > 4000)) holeBlatt();
+      return;
+    }
     if (v.view === 'between' && Date.now() - baumZeit > 4000) holeBaum();
     if (neu === gezeigt || gedrueckt) return;
     gezeigt = neu;
@@ -206,6 +215,68 @@
   function holeBaum() {
     baumZeit = Date.now();
     api('GET', 'board', { t: ich[gewaehlt].t }).then(function (b) { delete b.startIn; delete b.autoIn; baum = b; }, function () {});
+  }
+
+  // ---------- Rückblick: Ergebnisse früherer Runden, eigene Fragen und Antworten
+  function oeffne(art, i, zurueckZu) {
+    blatt = { art: art, i: i, t: ich[gewaehlt].t, zurueck: zurueckZu };
+    holeBlatt(true);
+  }
+  function schliesse() {
+    blatt = blatt && blatt.zurueck || null;
+    gezeigt = '';
+    if (blatt) zeigeBlatt();
+    else zeige();
+    window.scrollTo(0, 0);
+  }
+  function holeBlatt(neu) {
+    var b = blatt, v = sichten[gewaehlt];
+    b.zeit = Date.now();
+    b.stand = v.played + v.state;
+    api('GET', b.art === 'runde' ? 'runde' : 'rueckblick', { t: b.t, i: b.i }).then(function (d) {
+      if (blatt !== b) return;
+      var gleich = JSON.stringify(b.d) === JSON.stringify(d);
+      b.d = d;
+      b.i = d.i;
+      if (gleich) return;
+      (function male() {
+        if (blatt !== b) return;
+        if (gedrueckt) return setTimeout(male, 60);
+        gezeigt = 'blatt';
+        zeigeBlatt();
+        if (neu) window.scrollTo(0, 0);
+      })();
+    }, function (e) {
+      if (!neu || blatt !== b) return;
+      melde(e.message);
+      schliesse();
+    });
+  }
+  function zeigeBlatt() {
+    var zu = function () { return el('button.voll', { type: 'button', on: schliesse }, 'Zurück'); };
+    fill(inhalt, el('div', { id: 'blatt' }, zu(), blatt.art === 'runde' ? rundenBlatt(blatt.d) : fragenBlatt(blatt.d), zu()));
+    var an = inhalt.querySelector('.tage .main');
+    if (an) an.parentNode.scrollLeft = an.offsetLeft - an.parentNode.clientWidth / 2;
+  }
+  function rundenBlatt(d) {
+    return el('div', { style: 'margin-top:16px' }, d.names.length > 1 ? el('div.tage', {}, d.names.map(function (n, i) {
+      return el('button.mini' + (i === d.i ? '.main' : ''), { type: 'button', style: 'width:auto;margin:0;font-size:1rem', 'aria-label': n, on: function () { blatt.i = i; holeBlatt(); } }, n.replace('Spieltag ', ''));
+    })) : null, runde(d.round, d.live, sichten[gewaehlt].name),
+    d.mine ? el('button.voll', { type: 'button', on: function () { oeffne('fragen', d.i, blatt); } }, 'Meine Fragen und Antworten') : null);
+  }
+  function fragenBlatt(d) {
+    return el('div', { style: 'margin-top:16px' }, el('h2.center', {}, d.round + ' gegen ' + d.opp), el('p.center', {}, 'Du hattest ' + d.me.right + ' von ' + d.me.n + ' richtig, ' + d.opp + ' ' + d.them.right + '.'),
+      d.qs.map(function (q, i) {
+        var f = zerlege(q.text);
+        return el('div.panel', {}, el('div.row.small', {}, el('span.soft.grow', {}, 'Frage ' + (i + 1) + ' · ' + q.topic),
+          el('b' + (q.choice === q.right ? '.gold' : ''), {}, q.choice === q.right ? '✓ Richtig' : q.choice < 0 ? 'Nicht beantwortet' : '✗ Falsch')),
+        f.text ? el('div', { lang: 'de', style: 'font-weight:700;margin:.4em 0;overflow-wrap:anywhere' }, f.text) : null, f.bild ? bildEl(f.bild, '.rueckbild', 'Bild zur Frage') : null,
+        el('ul.rueck', {}, q.a.map(function (roh, k) {
+          var a = zerlege(roh);
+          return el('li' + (k === q.right ? '.r' : k === q.choice ? '.f' : ''), {}, el('b', {}, 'ABCD'[k]), el('span', {}, a.bild ? bildEl(a.bild, '', 'Antwort ' + 'ABCD'[k]) : null, a.text),
+            k === q.choice ? el('em', {}, 'Deine Antwort') : k === q.right ? el('em', {}, 'Richtig') : null);
+        })));
+      }));
   }
 
   function kopf(frei) {
@@ -345,8 +416,8 @@
   function zwischen(v) {
     var l = v.last, teile = [];
     if (v.state === 'FINISHED') {
-      teile.push(v.isChampion ? el('div.sieger', {}, el('div.big', {}, '🏆'), el('h1', {}, 'Du hast das Turnier gewonnen!')) :
-        el('div.sieger', {}, el('p.soft', {}, 'Das Turnier gewinnt'), el('div.big', { style: 'font-size:2.4rem' }, v.champion || 'niemand')));
+      teile.push(v.isChampion ? el('div.sieger', {}, el('div.big', {}, '🏆'), el('h1', {}, l && l.liga ? 'Du bist Meister!' : 'Du hast das Turnier gewonnen!')) :
+        el('div.sieger', {}, el('p.soft', {}, l && l.liga && !v.outIn ? 'Meister ist' : 'Das Turnier gewinnt'), el('div.big', { style: 'font-size:2.4rem' }, v.champion || 'niemand')));
     } else if (l && l.liga) {
       var frei = l.reason === 'spielfrei';
       teile.push(el('div.center', {}, el('h1' + (l.won || l.draw ? '.gold' : ''), {}, frei ? 'Spielfrei' : l.won ? 'Sieg! 3 Punkte' : l.draw ? 'Unentschieden, 1 Punkt' : 'Niederlage'),
@@ -361,15 +432,17 @@
     }
     if (v.place) teile.push(el('p.center', {}, 'Tabelle: ', el('b.gold', {}, 'Platz ' + v.place.nr + ' von ' + v.place.of), ', ' + v.place.points + (v.place.points === 1 ? ' Punkt' : ' Punkte')));
     if (l && l.me) teile.push(el('div.panel', {}, el('p.small.soft.center', {}, l.round), duell(v.name, l.me, l.opp, l.them),
-      el('p.small.soft.center', {}, 'Entscheidend: ' + l.reason)));
+      el('p.small.soft.center', {}, 'Entscheidend: ' + l.reason),
+      el('button.voll', { type: 'button', on: function () { oeffne('fragen', l.i); } }, 'Fragen und Antworten ansehen')));
     if (v.next) teile.push(el('div.panel.center', {}, el('p.soft', {}, 'Als Nächstes: ' + v.next.round), v.next.opp ? el('h2', {}, 'gegen ', wappen(v.next.w), ' ', v.next.opp) : el('h2', {}, v.next.liga ? 'Spielfrei' : 'Freilos')));
+    if (v.played > (v.state === 'PAUSE' ? 0 : 1)) teile.push(el('button.voll', { type: 'button', style: 'margin-bottom:10px', on: function () { oeffne('runde', -1); } }, l && l.liga || v.place ? 'Ergebnisse aller Spieltage' : 'Ergebnisse aller Runden'));
     if (v.practiceRun) teile.push(el('p.center', {}, 'Übungsrunde: ' + v.practiceRun.right + ' von ' + v.practiceRun.n + ' richtig'));
     if (v.practiceOk) teile.push(el('button' + (v.in ? '' : '.main'), {
       style: 'width:100%', on: function () { api('POST', 'practise', { t: ich[gewaehlt].t }).then(schleife, function (e) { melde(e.message); }); }
     }, v.practice.total ? 'Weiter üben (' + v.practice.right + ' von ' + v.practice.total + ' richtig)' : 'Übungsrunde außer Konkurrenz'));
     if (baum && baum.rounds.length) {
       var r = baum.rounds[baum.rounds.length - 1];
-      teile.push(el('div', { style: 'margin-top:24px' }, runde(r, baum.state === 'ROUND')));
+      teile.push(el('div', { style: 'margin-top:24px' }, runde(r, baum.state === 'ROUND', v.name)));
       if (baum.table.length) teile.push(el('div', { style: 'margin-top:20px' }, tabelle(baum, v.name)));
     }
     fill(inhalt, teile);

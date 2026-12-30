@@ -53,6 +53,17 @@ label.check input{pointer-events:none}
 .duell .z{font-size:2.6rem;line-height:1.1;font-variant-numeric:tabular-nums}
 .duell span{overflow-wrap:anywhere}
 
+/* Rückblick */
+.phone button.voll{width:100%;margin-top:10px}
+.tage{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;margin-bottom:8px}
+.tage button{flex:none;min-height:44px;min-width:44px}
+.rueck{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.rueck li{display:flex;align-items:center;gap:10px;padding:.4em .7em;border-radius:8px;background:var(--panel2);overflow-wrap:anywhere}
+.rueck li span{flex:1;min-width:0}
+.rueck li em{font-style:normal;font-size:.8rem;font-weight:700;flex:none}
+.rueck li.r{background:#1f6e4a}.rueck li.f{background:#8e3040}
+.rueck img,.rueckbild{max-height:110px;max-width:100%;background:#fff;border-radius:6px;display:block}
+
 /* Bilder */
 .klein{height:56px;max-width:110px;object-fit:contain;background:#fff;border-radius:6px;vertical-align:middle;margin:2px 6px}
 .fragebild{display:block;width:100%;padding:6px;margin:0 0 12px;background:#fff;border:0;line-height:0}
@@ -96,6 +107,7 @@ label.check input{pointer-events:none}
 .spalte .paare{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}
 .raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .paar{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.paar.mein{border:2px solid var(--gold)}
 .paar.live{border-color:var(--gold)}
 .seite{display:flex;align-items:center;gap:8px;padding:.38em .7em;min-height:2.2em}
 .seite+.seite{border-top:1px solid var(--line)}

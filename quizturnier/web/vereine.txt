@@ -65,6 +65,7 @@ Liste: Vereine der Region
 VfR Achern | VFR | #c4151c | #ffffff
 Bahlinger SC | BSC | #d8211f | #ffffff
 VfB Bühl | VFB | #d01414 | #111111
+SV Bad Peterstal | SVB | #1c9e0c | #ffffff
 SV Bühlertal | SVB | #d8241c | #ffffff
 FC Denzlingen | FCD | #0f8fbe | #ffffff
 SC Durbachtal | SCD | #14186e | #1a7a2a
@@ -75,9 +76,11 @@ FC Fischerbach | FCF | #5b7bf0 | #ffffff
 FV Gamshurst | FVG | #1a1ad8 | #e01414
 SV Haslach | SVH | #111111 | #ffffff
 SV Hausach | SVH | #d81414 | #ffffff
+VfR Hornberg | VFR | #1414a0 | #ffffff
 SC Hofstetten | SCH | #e81414 | #111111
 Kehler FV | KFV | #13562e | #ffffff
 TuS Kinzigtal | TUS | #14472a | #ffffff
+FC Kirnbach | FCK | #111111 | #ffffff
 SV 08 Kuppenheim | SVK | #52aeea | #111111
 SC Lahr | SCL | #111111 | #1a55a0
 SV Linx | SVL | #111111 | #d8b414
@@ -87,7 +90,9 @@ FC Nöttingen | FCN | #543a98 | #ffffff
 SV Oberachern | SVO | #1414d0 | #ffffff
 SV Oberkirch | SVO | #f0dc14 | #111111
 SV Oberwolfach | SVO | #b5281e | #8c8c8c
+SV Ödsbach | SVÖ | #111111 | #ffffff
 Offenburger FV | OFV | #cc1238 | #ffffff
+TuS Oppenau | TUS | #c8141c | #111111
 FC Rastatt 04 | FCR | #f2e60a | #111111
 SV Rust | SVR | #1c1cd8 | #ffffff
 SV Schapbach | SVS | #129a6a | #ffffff
