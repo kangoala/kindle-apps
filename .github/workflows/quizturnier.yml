@@ -37,6 +37,10 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    # nie zwei gleichzeitig: beide wollen dasselbe Release neu anlegen
+    concurrency:
+      group: quizturnier-release
+      cancel-in-progress: false
     defaults:
       run:
         shell: bash
