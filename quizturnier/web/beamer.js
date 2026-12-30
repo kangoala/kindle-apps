@@ -31,7 +31,7 @@
         el('div.beitritt', {}, qr(link), el('div', {}, el('p.soft', {}, 'QR-Code scannen oder im Browser öffnen'), el('div.adresse', {}, adresse),
           el('p.soft', { style: 'margin-top:1em' }, 'Raum-Code'), el('div.code', {}, b.code))),
         el('p.center', {}, b.players.length ? b.players.length + ' im Raum' : 'Noch niemand im Raum'),
-        el('div.leute', {}, b.players.map(function (p) { return el('span.fest' + (p.on ? '' : '.weg'), {}, p.name); })));
+        el('div.leute', {}, b.players.map(function (p) { return el('span.fest' + (p.on ? '' : '.weg'), {}, wappen(p.w), p.name); })));
     }
     fill(inhalt,
       b.state === 'FINISHED' ? siegerehrung(b) : null,

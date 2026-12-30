@@ -70,6 +70,35 @@ var speicher = {
 };
 function sek(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' s'; }
 
+/** Während ein Finger oder die Maus gedrückt ist, wird nicht neu gezeichnet, sonst geht das Antippen verloren. */
+var gedrueckt = false;
+(function () {
+  var los = function () { setTimeout(function () { gedrueckt = false; }, 80); };
+  var an = window.PointerEvent ? ['pointerdown', 'pointerup', 'pointercancel'] : ['touchstart', 'touchend', 'touchcancel'];
+  document.addEventListener(an[0], function () { gedrueckt = true; }, true);
+  document.addEventListener(an[1], los, true);
+  document.addEventListener(an[2], los, true);
+})();
+
+function svg(tag, attrs, text) {
+  var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (text) e.textContent = text;
+  return e;
+}
+/** Eigenes Bild des Lehrers oder ein einfacher Schild in den Vereinsfarben. */
+function wappen(w) {
+  if (!w) return null;
+  if (w.i) return el('img.wappen', { src: '/bild/' + w.i, alt: '' });
+  var h = parseInt(w.a.slice(1), 16), hell = (h >> 16) * 0.3 + (h >> 8 & 255) * 0.59 + (h & 255) * 0.11 > 150;
+  var s = svg('svg', { viewBox: '0 0 40 46', 'class': 'wappen', 'aria-hidden': 'true' }), form = 'M3 3h34v22c0 9-8 15-17 18C11 40 3 34 3 25z';
+  s.appendChild(svg('path', { d: form, fill: w.a }));
+  s.appendChild(svg('path', { d: 'M3 3h34v8H3z', fill: w.b }));
+  s.appendChild(svg('path', { d: form, fill: 'none', stroke: '#fff', 'stroke-width': 2.5 }));
+  s.appendChild(svg('text', { x: 20, y: 27, 'text-anchor': 'middle', 'font-size': w.k.length > 2 ? 13 : 15, 'font-weight': 800, 'font-family': 'system-ui, sans-serif', fill: hell ? '#111' : '#fff' }, w.k));
+  return s;
+}
+
 function qr(text) {
   var q = qrcode(0, 'M');
   q.addData(text);
@@ -88,10 +117,10 @@ function qr(text) {
 
 /* ---------- Turnierbaum ---------- */
 function seite(m, s, live) {
-  if (!s) return el('div.seite.aus', {}, el('span', {}, m.decided ? 'Freilos' : '…'));
+  if (!s) return el('div.seite.aus', {}, el('span', {}, m.decided ? m.reason === 'spielfrei' ? 'spielfrei' : 'Freilos' : '…'));
   var info = live && s.right >= 0 && !m.decided ? 'Frage ' + s.done : s.right >= 0 && m.decided ? sek(s.ms) : '';
-  return el('div.seite' + (m.decided ? s.won ? '.sieg' : '.aus' : ''), {},
-    el('span', { title: s.name }, s.name), el('em', {}, info), el('b', {}, s.right >= 0 ? s.right : ''));
+  return el('div.seite' + (m.decided && !m.draw && m.reason !== 'spielfrei' ? s.won ? '.sieg' : '.aus' : ''), {},
+    wappen(s.w), el('span', { title: s.name }, s.name), el('em', {}, info), el('b', {}, s.right >= 0 ? s.right : ''));
 }
 function paar(m, live) {
   return el('div.paar' + (live && !m.decided ? '.live' : ''), { title: m.reason }, seite(m, m.a, live), seite(m, m.b, live));
@@ -104,8 +133,9 @@ function turnierbaum(b) {
   var rs = b.rounds;
   if (!rs.length) return null;
   var last = rs[rs.length - 1], live = b.state === 'ROUND';
+  if (last.day) return el('div.liga', {}, el('div', {}, runde(last, live)), tabelle(b));
   if (last.pre || last.matches.length > 8) return runde(last, live);
-  var cols = rs.filter(function (r) { return !r.pre && r.matches.length <= 8; }).map(function (r) {
+  var cols = rs.filter(function (r) { return !r.pre && !r.day && r.matches.length <= 8; }).map(function (r) {
     return { name: r.name, m: r.matches.map(function (m) { return paar(m, live && r === last); }) };
   });
   for (var n = last.matches.length / 2; n >= 1; n /= 2) {
@@ -113,10 +143,23 @@ function turnierbaum(b) {
     for (var i = 0; i < n; i++) l.push(paar({ a: null, b: null, decided: false, reason: '' }, false));
     cols.push({ name: rundenName(n), m: l });
   }
-  return el('div.baum', {}, cols.map(function (c) { return el('div.spalte', {}, el('h3', {}, c.name), el('div.paare', {}, c.m)); }));
+  var baum = el('div.baum', {}, cols.map(function (c) { return el('div.spalte', {}, el('h3', {}, c.name), el('div.paare', {}, c.m)); }));
+  return b.table.length ? el('div', {}, baum, el('div', { style: 'margin-top:20px' }, tabelle(b))) : baum;
 }
 function runde(r, live) {
   return el('div', {}, el('h2.center', {}, r.name), el('div.raster', {}, r.matches.map(function (m) { return paar(m, live); })));
+}
+/** Liga-Tabelle; ich = eigener Name zum Hervorheben. */
+function tabelle(b, ich) {
+  if (!b.table.length) return null;
+  return el('div.tabelle', {}, el('table', {}, el('tr', {}, ['', 'Spieler', 'Sp', 'S', 'U', 'N', 'Richtige', 'Diff', 'Zeit', 'Pkt'].map(function (t, i) {
+    return el('th' + (i > 1 ? '.z' : '') + (i > 2 && i < 6 || i === 8 ? '.breit2' : ''), {}, t);
+  })), b.table.map(function (z, i) {
+    var d = z.plus - z.minus;
+    return el('tr' + (b.finals && i < Math.min(4, b.table.length < 4 ? 2 : 4) ? '.weiter' : '') + (z.name === ich ? '.ich' : ''), {}, el('td.z', {}, i + 1), el('td.name', {}, wappen(z.w), z.name),
+      el('td.z', {}, z.g), el('td.z.breit2', {}, z.s), el('td.z.breit2', {}, z.u), el('td.z.breit2', {}, z.v), el('td.z', {}, z.plus + ':' + z.minus),
+      el('td.z', {}, d > 0 ? '+' + d : d), el('td.z.breit2', {}, sek(z.ms)), el('td.z', {}, el('b', {}, z.p)));
+  })));
 }
 function nachruecker(b) {
   var r = b.rounds.filter(function (x) { return x.lucky.length; })[0];
@@ -124,7 +167,7 @@ function nachruecker(b) {
   return el('p.center', {}, 'Als beste Verlierer rücken nach: ', el('b', {}, r.lucky.join(', ')));
 }
 function siegerehrung(b) {
-  var f = b.rounds[b.rounds.length - 1], m = f && f.matches[0], zweiter = m && (m.a && m.a.won ? m.b : m.a);
-  return el('div.sieger', {}, el('p', {}, '🏆 Turniersieg'), el('div.big', {}, b.champion || 'Niemand'),
+  var f = b.rounds[b.rounds.length - 1], m = f && f.matches[0], zweiter = f && f.day ? b.table[1] : m && (m.a && m.a.won ? m.b : m.a), sieger = f && f.day ? b.table[0] : m && (m.a && m.a.won ? m.a : m.b);
+  return el('div.sieger', {}, el('p', {}, '🏆 Turniersieg'), el('div.big', {}, b.champion && sieger ? wappen(sieger.w) : null, ' ', b.champion || 'Niemand'),
     b.champion && zweiter ? el('p.soft', {}, 'Platz 2: ' + zweiter.name) : null);
 }

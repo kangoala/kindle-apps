@@ -35,6 +35,7 @@ class Room {
         String outIn; // Runde, in der der Spieler ausgeschieden ist
         final Set<String> seen = new HashSet<>();
         Run practice;
+        boolean fromList;
         int practiceRight, practiceTotal;
 
         Player(int id) {
@@ -71,7 +72,7 @@ class Room {
     static final class Match {
         Player a, b, winner;
         Run ra, rb;
-        boolean decided;
+        boolean decided, draw;
         String reason = "";
 
         Match(Player a, Player b) {
@@ -91,6 +92,7 @@ class Room {
     static final class Round {
         String name;
         boolean preliminary;
+        int day; // Spieltag im Liga-Modus, sonst 0
         final List<Match> matches = new ArrayList<>();
         final List<Player> lucky = new ArrayList<>();
     }
@@ -109,6 +111,15 @@ class Room {
     int questions = 9, seconds = 20;
     boolean auto, practiceAllowed = true;
     final Set<String> off = new HashSet<>();
+    boolean league, finals = true, listOnly;
+    int days = 5; // 0 = jeder gegen jeden
+    final Set<String> lists = new HashSet<>();
+    String ownNames = "";
+    final Map<String, String> crests = new LinkedHashMap<>(); // Names.plain(Name) → Bildkennung
+    List<Names.Entry> fixedNames = List.of();
+    private List<Names.Entry> ownList = List.of();
+    private final List<Player> order = new ArrayList<>(); // Auslosung der Liga; null = spielfrei
+    private int lastDay;
 
     Bank bank = new Bank();
     int bankRev = 1;
@@ -135,7 +146,11 @@ class Room {
         if (!code.equals(c == null ? "" : c.strip())) throw new Oops("Der Raum-Code stimmt nicht.");
         name = name == null ? "" : name.replaceAll("[\\p{Cntrl}\\p{Cf}]", "").replaceAll("\\s+", " ").strip();
         if (name.isEmpty()) throw new Oops("Bitte einen Namen eingeben.");
-        if (name.codePointCount(0, name.length()) > 18) throw new Oops("Der Name ist zu lang (höchstens 18 Zeichen).");
+        if (listOnly) {
+            String wanted = name;
+            name = names().stream().map(Names.Entry::name).filter(n -> n.equalsIgnoreCase(wanted)).findFirst()
+                    .orElseThrow(() -> new Oops("Bitte einen Namen aus der Liste wählen."));
+        } else if (name.codePointCount(0, name.length()) > 18) throw new Oops("Der Name ist zu lang (höchstens 18 Zeichen).");
         device = device == null || device.isEmpty() ? token() : device;
         for (Player p : players) {
             if (!p.name.equalsIgnoreCase(name)) continue;
@@ -145,16 +160,54 @@ class Room {
                 p.lastSeen = now();
                 return p;
             }
-            throw new Oops("Diesen Namen gibt es schon. Bitte einen anderen nehmen.");
+            throw new Oops(listOnly ? "Dieser Name ist gerade vergeben. Bitte einen anderen wählen." : "Diesen Namen gibt es schon. Bitte einen anderen nehmen.");
         }
         if (players.size() >= MAX_PLAYERS) throw new Oops("Der Raum ist voll.");
         Player p = new Player(nextId++);
         p.name = name;
+        p.fromList = listOnly;
         p.token = token();
         p.device = device;
         p.lastSeen = now();
         players.add(p);
         return p;
+    }
+
+    private List<Names.Entry> names() {
+        Map<String, Names.Entry> out = new LinkedHashMap<>();
+        for (List<Names.Entry> l : List.of(fixedNames, ownList)) {
+            for (Names.Entry e : l) if (lists.contains(e.list())) out.putIfAbsent(e.name().toLowerCase(), e);
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    synchronized List<String> allNames() {
+        List<String> l = new ArrayList<>();
+        for (Names.Entry e : fixedNames) l.add(e.name());
+        for (Names.Entry e : ownList) l.add(e.name());
+        return l;
+    }
+
+    private Object crest(Names.Entry e) {
+        return map("k", e.tag(), "a", e.c1(), "b", e.c2(), "i", crests.get(Names.plain(e.name())));
+    }
+
+    private Object crest(Player p) {
+        if (p == null || !p.fromList) return null;
+        for (List<Names.Entry> l : List.of(fixedNames, ownList)) for (Names.Entry e : l) if (e.name().equalsIgnoreCase(p.name)) return crest(e);
+        return null;
+    }
+
+    /** Für die Beitrittsseite: freie Eingabe oder Liste mit noch freien Namen. */
+    synchronized Map<String, Object> entrance(String c) {
+        if (!code.equals(c == null ? "" : c.strip())) throw new Oops("Der Raum-Code stimmt nicht.");
+        List<Object> l = new ArrayList<>();
+        if (listOnly) for (Names.Entry e : names()) {
+            Player p = players.stream().filter(x -> x.name.equalsIgnoreCase(e.name())).findFirst().orElse(null);
+            l.add(map("name", e.name(), "list", e.list(), "w", crest(e),
+                    "s", p == null ? "frei" : p.bot == 0 && now() - p.lastSeen > TAKEOVER ? "weg" : "da"));
+        }
+        return map("listOnly", listOnly, "names", l);
     }
 
     synchronized void addBot(int skill) {
@@ -234,12 +287,80 @@ class Room {
         rounds.clear();
         int n = players.size();
         List<Player> l = new ArrayList<>(players);
-        if (Integer.bitCount(n) == 1) {
+        order.clear();
+        if (league) {
+            order.addAll(l);
+            Collections.shuffle(order, rnd);
+            if (n % 2 == 1) order.add(null);
+            lastDay = days == 0 ? order.size() - 1 : days;
+            rounds.add(leagueDay(1));
+        } else if (Integer.bitCount(n) == 1) {
             rounds.add(draw(l, false, null));
         } else {
             rounds.add(draw(l, true, null));
         }
         launch();
+    }
+
+    /** Spielplan im Kreis: Erst wenn jeder gegen jeden gespielt hat, wiederholen sich Paarungen. */
+    private Round leagueDay(int day) {
+        Round r = new Round();
+        r.day = day;
+        r.name = "Spieltag " + day;
+        int n = order.size(), m = n - 1;
+        List<Player> l = new ArrayList<>();
+        l.add(order.get(0));
+        for (int i = 0; i < m; i++) l.add(order.get(1 + (i + day - 1) % m));
+        for (int i = 0; i < n / 2; i++) {
+            Player a = l.get(i), b = l.get(n - 1 - i);
+            r.matches.add(a == null ? new Match(b, a) : new Match(a, b));
+        }
+        return r;
+    }
+
+    private static final class Row {
+        Player p;
+        int games, won, drawn, lost, plus, minus, points, timed;
+        long ms;
+
+        double pace() {
+            return timed == 0 ? Double.MAX_VALUE : (double) ms / timed;
+        }
+    }
+
+    /** Punkte, dann Unterschied der richtigen Antworten, dann Gesamtzeit (bei ungleich vielen Spielen je Spiel gerechnet). */
+    private List<Row> table() {
+        Map<Player, Row> t = new LinkedHashMap<>();
+        for (Player p : order) {
+            if (!there(p)) continue;
+            Row w = new Row();
+            w.p = p;
+            t.put(p, w);
+        }
+        for (Round r : rounds) {
+            if (r.day == 0) continue;
+            for (Match m : r.matches) {
+                if (!m.decided) continue;
+                for (Player p : new Player[]{m.a, m.b}) {
+                    Row w = p == null ? null : t.get(p);
+                    if (w == null || !m.draw && m.winner == null) continue;
+                    w.games++;
+                    if (m.draw) w.drawn++;
+                    else if (m.winner == p) w.won++;
+                    else w.lost++;
+                    w.points += m.draw ? 1 : m.winner == p ? 3 : 0;
+                    if (m.ra == null || m.reason.equals(NO_SHOW)) continue; // kampflos: Punkte, aber keine Wertung
+                    w.plus += m.run(p).correct;
+                    w.minus += m.run(m.other(p)).correct;
+                    w.ms += m.run(p).timeMs;
+                    w.timed++;
+                }
+            }
+        }
+        List<Row> l = new ArrayList<>(t.values());
+        l.sort(Comparator.<Row>comparingInt(w -> -w.points).thenComparingInt(w -> w.minus - w.plus)
+                .thenComparingDouble(Row::pace).thenComparingInt(w -> -w.plus));
+        return l;
     }
 
     /** Lost die Paare aus. Gleiche Gegner wie in der Vorrunde und Spieler am selben Gerät werden möglichst getrennt. */
@@ -289,6 +410,8 @@ class Room {
         return p != null && !p.removed;
     }
 
+    private static final String NO_SHOW = "Gegner nicht mehr da";
+
     private void launch() {
         Round r = current();
         long at = now() + COUNTDOWN;
@@ -301,6 +424,11 @@ class Room {
                 m.decided = true;
                 m.winner = there(m.a) ? m.a : there(m.b) ? m.b : null;
                 m.reason = "Freilos";
+                if (r.day > 0) {
+                    boolean free = m.a == null || m.b == null;
+                    m.reason = free ? "spielfrei" : NO_SHOW;
+                    if (free) m.winner = null;
+                }
                 continue;
             }
             List<Question> qa = pick(List.of(m.a, m.b), Set.of()), qb = qa;
@@ -456,10 +584,13 @@ class Room {
         Run a = m.ra, b = m.rb;
         if (m.a.removed || m.b.removed) {
             m.winner = !m.a.removed ? m.a : !m.b.removed ? m.b : null;
-            m.reason = "Gegner nicht mehr da";
+            m.reason = NO_SHOW;
         } else if (a.correct != b.correct) {
             m.winner = a.correct > b.correct ? m.a : m.b;
             m.reason = "mehr richtige Antworten";
+        } else if (current().day > 0) {
+            m.draw = true;
+            m.reason = "gleich viele richtige Antworten";
         } else if (a.timeMs != b.timeMs) {
             m.winner = a.timeMs < b.timeMs ? m.a : m.b;
             m.reason = "gleich viele richtig, aber schneller";
@@ -471,6 +602,10 @@ class Room {
 
     private void endOfRound(long now) {
         Round r = current();
+        if (r.day > 0) {
+            endOfDay(r, now);
+            return;
+        }
         List<Player> ahead = new ArrayList<>();
         for (Match m : r.matches) ahead.add(there(m.winner) ? m.winner : null);
         if (r.matches.size() == 1) {
@@ -486,7 +621,7 @@ class Room {
             int size = Integer.highestOneBit(entered);
             // Damit der Turnierbaum aufgeht, rücken die besten Verlierer nach.
             List<Run> losers = new ArrayList<>();
-            for (Match m : r.matches) for (Run x : runs(m)) if (x.p != m.winner && !gone(x.p, now)) losers.add(x);
+            for (Match m : r.matches) for (Run x : runs(m)) if (x.p != m.winner && !x.p.removed && (x.p.bot > 0 || now - x.p.lastSeen < 60000)) losers.add(x);
             losers.sort(Comparator.<Run>comparingInt(x -> -x.correct).thenComparingLong(x -> x.timeMs));
             for (Run x : losers) {
                 if (ahead.size() >= size) break;
@@ -502,6 +637,35 @@ class Room {
             next.name = roundName(next.matches.size());
         }
         mark(r, ahead);
+        rounds.add(next);
+        state = State.PAUSE;
+        pauseSince = now;
+    }
+
+    private void endOfDay(Round r, long now) {
+        List<Row> t = table();
+        Round next = null;
+        if (r.day < lastDay && t.size() > 1) {
+            next = leagueDay(r.day + 1);
+        } else if (finals && t.size() > 1) {
+            next = new Round();
+            if (t.size() > 3) {
+                next.matches.add(new Match(t.get(0).p, t.get(3).p));
+                next.matches.add(new Match(t.get(1).p, t.get(2).p));
+            } else {
+                next.matches.add(new Match(t.get(0).p, t.get(1).p));
+            }
+            next.name = roundName(next.matches.size());
+            for (Row w : t.subList(next.matches.size() * 2, t.size())) {
+                w.p.in = false;
+                w.p.outIn = "Liga";
+            }
+        }
+        if (next == null) {
+            champion = t.isEmpty() ? null : t.get(0).p;
+            state = State.FINISHED;
+            return;
+        }
         rounds.add(next);
         state = State.PAUSE;
         pauseSince = now;
@@ -613,7 +777,7 @@ class Room {
         if (p == null) return map("view", "gone");
         long now = now();
         p.lastSeen = now;
-        Map<String, Object> v = map("view", "", "name", p.name, "state", state.name(), "players", players.size(),
+        Map<String, Object> v = map("view", "", "name", p.name, "w", crest(p), "state", state.name(), "players", players.size(),
                 "practiceOk", practiceAllowed, "practice", map("right", p.practiceRight, "total", p.practiceTotal));
         if (state == State.LOBBY) return with(v, "view", "lobby");
         Round r = current();
@@ -622,7 +786,7 @@ class Room {
         if (state == State.ROUND && m != null && !m.decided) {
             Player o = m.other(p);
             Run mine = m.run(p), theirs = m.run(o);
-            v.put("opp", map("name", o.name, "done", theirs.idx, "right", theirs.correct, "n", theirs.qs.size()));
+            v.put("opp", map("name", o.name, "w", crest(o), "done", theirs.idx, "right", theirs.correct, "n", theirs.qs.size()));
             if (mine.done) return with(with(v, "view", "wait"), "me", score(mine));
             return run(v, mine, now, loaded);
         }
@@ -630,12 +794,16 @@ class Room {
             if (!p.practice.done) return run(v, p.practice, now, loaded);
             v.put("practiceRun", score(p.practice));
         }
+        if (!order.isEmpty()) {
+            List<Row> t = table();
+            for (int i = 0; i < t.size(); i++) if (t.get(i).p == p) v.put("place", map("nr", i + 1, "of", t.size(), "points", t.get(i).points));
+        }
         // Letztes entschiedenes Duell des Spielers
         for (int i = rounds.size() - 1; i >= 0; i--) {
             Round x = rounds.get(i);
             for (Match y : x.matches) {
                 if (!y.decided || y.a != p && y.b != p) continue;
-                Map<String, Object> last = map("round", x.name, "won", y.winner == p, "reason", y.reason,
+                Map<String, Object> last = map("round", x.name, "liga", x.day > 0, "draw", y.draw, "won", y.winner == p, "reason", y.reason,
                         "lucky", x.lucky.contains(p),
                         "open", x.preliminary && x == r && state == State.ROUND && y.winner != p, "opp", y.other(p) == null ? null : y.other(p).name);
                 if (y.ra != null) {
@@ -648,7 +816,8 @@ class Room {
             }
         }
         if (state == State.PAUSE && m != null && p.in) {
-            v.put("next", map("round", r.name, "opp", there(m.other(p)) ? m.other(p).name : null));
+            v.put("next", map("round", r.name, "opp", there(m.other(p)) ? m.other(p).name : null, "liga", r.day > 0,
+                    "w", crest(m.other(p))));
         }
         if (state == State.FINISHED) {
             v.put("champion", champion == null ? null : champion.name);
@@ -697,18 +866,26 @@ class Room {
         tick();
         List<Object> rs = new ArrayList<>();
         for (Round r : rounds) {
+            if (r.day > 0 && r != current()) continue; // frühere Spieltage stecken in der Tabelle
             List<Object> ms = new ArrayList<>();
             for (Match m : r.matches) {
-                ms.add(map("a", side(m, m.a), "b", side(m, m.b), "decided", m.decided, "reason", m.decided ? m.reason : ""));
+                ms.add(map("a", side(m, m.a), "b", side(m, m.b), "decided", m.decided, "draw", m.draw, "reason", m.decided ? m.reason : ""));
             }
             List<String> lucky = new ArrayList<>();
             for (Player p : r.lucky) lucky.add(p.name);
-            rs.add(map("name", r.name, "pre", r.preliminary, "matches", ms, "lucky", lucky));
+            rs.add(map("name", r.name, "day", r.day, "pre", r.preliminary, "matches", ms, "lucky", lucky));
         }
         List<Object> names = new ArrayList<>();
-        for (Player p : players) names.add(map("id", p.id, "name", p.name, "on", online(p), "bot", p.bot, "in", p.in));
+        for (Player p : players) names.add(map("id", p.id, "name", p.name, "w", crest(p), "on", online(p), "bot", p.bot, "in", p.in));
+        List<Object> t = new ArrayList<>();
+        if (!order.isEmpty() && state != State.LOBBY) {
+            for (Row w : table()) {
+                t.add(map("name", w.p.name, "w", crest(w.p), "g", w.games, "s", w.won, "u", w.drawn, "v", w.lost,
+                        "plus", w.plus, "minus", w.minus, "p", w.points, "ms", w.ms));
+            }
+        }
         long now = now();
-        return map("state", state.name(), "code", code, "players", names, "rounds", rs,
+        return map("table", t, "lastDay", lastDay, "finals", finals, "state", state.name(), "code", code, "players", names, "rounds", rs,
                 "champion", champion == null ? null : champion.name,
                 "startIn", state == State.ROUND ? Math.max(0, roundStart - now) : 0,
                 "autoIn", state == State.PAUSE && auto ? Math.max(0, pauseSince + AUTO_PAUSE - now) : -1,
@@ -718,7 +895,7 @@ class Room {
     private Object side(Match m, Player p) {
         if (p == null) return null;
         Run r = m.run(p);
-        return map("name", p.name, "right", r == null ? -1 : r.correct, "done", r == null ? 0 : r.idx,
+        return map("name", p.name, "w", crest(p), "right", r == null ? -1 : r.correct, "done", r == null ? 0 : r.idx,
                 "ms", r == null ? 0 : r.timeMs, "won", m.winner == p, "gone", p.removed);
     }
 
@@ -743,18 +920,43 @@ class Room {
             h.add(map("text", q.text, "right", q.right, "asked", q.asked, "correct", q.correct));
         }
         v.putAll(map("topics", t, "rev", bankRev, "epoch", epoch, "auto", auto, "practiceOk", practiceAllowed, "hard", h,
-                "pool", pool().size()));
+                "pool", pool().size(), "league", league, "days", days, "listOnly", listOnly, "own", ownNames, "crests", crests));
+        Map<String, Integer> count = new LinkedHashMap<>();
+        for (Names.Entry e : fixedNames) count.merge(e.list(), 1, Integer::sum);
+        count.put(Names.OWN, ownList.size());
+        List<Object> ls = new ArrayList<>();
+        count.forEach((k, c) -> ls.add(map("name", k, "count", c, "on", lists.contains(k))));
+        v.put("lists", ls);
+        v.put("free", names().size());
         return v;
     }
 
-    synchronized void settings(int n, int secs, boolean auto, boolean practice, Collection<String> offTopics) {
-        this.auto = auto;
-        practiceAllowed = practice;
-        if (state != State.LOBBY) return; // Fragenzahl und Zeit bleiben während des Turniers gleich
-        questions = Math.max(3, Math.min(20, n));
-        seconds = Math.max(5, Math.min(120, secs));
+    synchronized void settings(Map<String, String> p) {
+        auto = "1".equals(p.get("auto"));
+        practiceAllowed = "1".equals(p.get("practice"));
+        ownNames = p.getOrDefault("own", "");
+        if (ownNames.length() > 20000) ownNames = ownNames.substring(0, 20000);
+        ownList = Names.parse(ownNames, Names.OWN).stream().map(e -> new Names.Entry(Names.OWN, e.name(), e.tag(), e.c1(), e.c2())).toList();
+        crests.clear();
+        for (String l : p.getOrDefault("crests", "").split("\n")) {
+            int i = l.indexOf('=');
+            if (i > 0 && crests.size() < 500 && Bank.IMAGE_ID.matcher(l.substring(i + 1)).matches()) crests.put(Names.plain(l.substring(0, i)), l.substring(i + 1));
+        }
+        if (state != State.LOBBY) return; // Spielregeln bleiben während des Turniers gleich
+        questions = Math.max(3, Math.min(20, Integer.parseInt(p.getOrDefault("n", "9"))));
+        seconds = Math.max(5, Math.min(120, Integer.parseInt(p.getOrDefault("seconds", "20"))));
         off.clear();
-        off.addAll(offTopics);
+        off.addAll(List.of(p.getOrDefault("off", "").split("\n")));
+        league = "1".equals(p.get("league"));
+        finals = "1".equals(p.get("finals"));
+        days = Math.max(0, Math.min(38, Integer.parseInt(p.getOrDefault("days", "5"))));
+        lists.clear();
+        lists.addAll(List.of(p.getOrDefault("lists", "").split("\n")));
+        listOnly = "1".equals(p.get("listOnly"));
+        if (listOnly && names().isEmpty()) {
+            listOnly = false;
+            throw new Oops("Die gewählte Namensliste ist leer.");
+        }
     }
 
     synchronized void setBank(Bank b) {

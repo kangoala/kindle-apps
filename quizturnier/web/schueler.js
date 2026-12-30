@@ -24,34 +24,95 @@
   }
 
   // ---------- Beitreten
+  var vergebens = null; // Raum-Code, der nicht stimmte
   function beitreten(hinweis) {
     frage = null;
     gezeigt = 'beitritt';
     fill(leiste);
     var c = (location.hash.match(/\d{4}/) || [''])[0];
+    if (c && c !== vergebens) return eintritt(c, hinweis);
     var code = el('input', { id: 'code', value: c, inputMode: 'numeric', autocomplete: 'off', maxLength: 4, placeholder: 'z. B. 4711' });
-    var name = el('input', { id: 'name', autocomplete: 'off', maxLength: 18, placeholder: 'Vorname oder Spitzname' });
-    var fehler = el('p', { role: 'alert' });
-    var los = el('button.main', { type: 'submit' }, 'Mitspielen');
+    var fehler = el('p', { role: 'alert' }, c ? 'Der Raum-Code ' + c + ' stimmt nicht mehr.' : '');
+    var los = el('button.main', { type: 'submit' }, 'Weiter');
     var f = el('form', {}, el('h1', {}, dazu ? 'Weiterer Spieler an diesem Gerät' : 'Quiz-Turnier'), hinweis ? el('p.gold', {}, hinweis) : null,
-      el('label', { htmlFor: 'code' }, 'Raum-Code'), code, el('label', { htmlFor: 'name' }, 'Dein Name'), name, fehler, los,
-      dazu ? el('button', { type: 'button', style: 'width:100%;margin-top:10px', on: function () { dazu = false; gezeigt = ''; schleife(); } }, 'Zurück') : null);
+      el('label', { htmlFor: 'code' }, 'Raum-Code'), code, fehler, los, zurueck());
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      wachHalten();
-      los.disabled = true;
-      api('POST', 'join', { c: code.value.trim(), name: name.value, device: geraet }).then(function (r) {
-        ich.push({ t: r.t, name: r.name });
-        gewaehlt = ich.length - 1;
-        sichten = [];
-        location.hash = code.value.trim();
-        merken();
-        dazu = false;
-        gezeigt = '';
-        schleife();
-      }, function (e2) { los.disabled = false; fehler.textContent = e2.message; });
+      vergebens = null;
+      if (!/^\d{4}$/.test(code.value.trim())) { fehler.textContent = 'Der Raum-Code hat vier Ziffern.'; return; }
+      location.hash = code.value.trim();
+      beitreten(hinweis);
     });
     fill(inhalt, f);
+  }
+  function zurueck() {
+    return dazu ? el('button', { type: 'button', style: 'width:100%;margin-top:10px', on: function () { dazu = false; gezeigt = ''; schleife(); } }, 'Zurück') : null;
+  }
+  function anmelden(c, name, fehler, danach) {
+    wachHalten();
+    api('POST', 'join', { c: c, name: name, device: geraet }).then(function (r) {
+      ich.push({ t: r.t, name: r.name });
+      gewaehlt = ich.length - 1;
+      sichten = [];
+      merken();
+      dazu = false;
+      gezeigt = '';
+      schleife();
+    }, function (e) { fehler.textContent = e.message; danach(e); });
+  }
+  /** Code stimmt: Name eintippen oder aus der Liste des Lehrers wählen. */
+  function eintritt(c, hinweis) {
+    api('GET', 'raum', { c: c }).then(function (r) {
+      offline(false);
+      if (gezeigt !== 'beitritt') return;
+      if (r.listOnly) return namenswahl(c, r, hinweis);
+      var name = el('input', { id: 'name', autocomplete: 'off', maxLength: 18, placeholder: 'Vorname oder Spitzname' });
+      var fehler = el('p', { role: 'alert' }), los = el('button.main', { type: 'submit' }, 'Mitspielen');
+      var f = el('form', {}, titel(), hinweis ? el('p.gold', {}, hinweis) : null, el('label', { htmlFor: 'name' }, 'Dein Name'), name, fehler, los, zurueck(), andererRaum(c));
+      f.addEventListener('submit', function (e) {
+        e.preventDefault();
+        los.disabled = true;
+        anmelden(c, name.value, fehler, function (e2) { los.disabled = false; if (/aus der Liste/.test(e2.message)) eintritt(c, hinweis); });
+      });
+      fill(inhalt, f);
+    }, function (e) {
+      if (gezeigt !== 'beitritt') return;
+      if (e.status) { vergebens = c; return beitreten(hinweis); }
+      offline(true);
+      setTimeout(function () { if (gezeigt === 'beitritt') beitreten(hinweis); }, 1500);
+    });
+  }
+  function titel() { return el('h1', {}, dazu ? 'Weiterer Spieler an diesem Gerät' : 'Quiz-Turnier'); }
+  function andererRaum(c) {
+    return el('p.center.small.soft', { style: 'margin-top:20px' }, 'Raum ' + c + ' ', el('button.mini', { type: 'button', on: function () { vergebens = null; location.hash = ''; beitreten(); } }, 'Anderer Raum'));
+  }
+  function namenswahl(c, r, hinweis) {
+    var wahl = null, fehler = el('p', { role: 'alert' }), such = el('input', { id: 'suche', placeholder: 'Suchen', autocomplete: 'off', 'aria-label': 'Namen suchen' });
+    var liste = el('div'), los = el('button.main.hidden', { type: 'button', style: 'position:sticky;bottom:12px;margin-top:14px;box-shadow:0 4px 18px #000a' });
+    function zeichne() {
+      var gruppen = {}, s = such.value.trim().toLowerCase();
+      r.names.forEach(function (n) { if (n.name.toLowerCase().indexOf(s) >= 0) (gruppen[n.list] = gruppen[n.list] || []).push(n); });
+      fill(liste, Object.keys(gruppen).map(function (g) {
+        return [el('h3', { style: 'margin-top:16px' }, g), el('div.wahl', {}, gruppen[g].map(function (n) {
+          return el('button' + (wahl === n ? '.an' : ''), { type: 'button', disabled: n.s === 'da', lang: 'de', on: function () {
+            wahl = n;
+            los.disabled = false;
+            los.className = 'main';
+            los.textContent = n.s === 'weg' ? n.name + ': Das war schon ich' : 'Mitspielen als ' + n.name;
+            zeichne();
+          } }, wappen(n.w), el('span', {}, n.name, n.s === 'weg' ? el('span.small', {}, ' (Verbindung weg)') : null));
+        }))];
+      }));
+    }
+    such.addEventListener('input', zeichne);
+    los.addEventListener('click', function () {
+      los.disabled = true;
+      anmelden(c, wahl.name, fehler, function () { // inzwischen vergeben: Liste neu holen
+        api('GET', 'raum', { c: c }).then(function (neu) { r = neu; wahl = null; los.className = 'main hidden'; zeichne(); }, function () { beitreten(); });
+      });
+    });
+    zeichne();
+    fill(inhalt, titel(), hinweis ? el('p.gold', {}, hinweis) : null, el('p', {}, 'Wähle deinen Namen:'), r.names.length > 12 ? such : null, liste, fehler, los, zurueck(), andererRaum(c));
   }
 
   // ---------- Takt
@@ -133,8 +194,8 @@
     frage = null;
     // Nur neu zeichnen, wenn sich etwas geändert hat, damit Knöpfe beim Antippen nicht verschwinden.
     var neu = JSON.stringify([gewaehlt, v, baum]);
-    if (v.view === 'between' && Date.now() - baumZeit > 2500) holeBaum();
-    if (neu === gezeigt) return;
+    if (v.view === 'between' && Date.now() - baumZeit > 4000) holeBaum();
+    if (neu === gezeigt || gedrueckt) return;
     gezeigt = neu;
     if (v.view === 'load') fill(inhalt, el('h1.center', {}, 'Bild wird geladen …'));
     else if (v.view === 'lobby') lobby(v);
@@ -157,7 +218,7 @@
   }
 
   function lobby(v) {
-    fill(inhalt, el('div.center', {}, el('p.soft', {}, 'Du bist im Raum als'), el('div.big.gold', { style: 'font-size:2.4rem;overflow-wrap:anywhere' }, v.name),
+    fill(inhalt, el('div.center', {}, el('p.soft', {}, 'Du bist im Raum als'), el('div.big.gold', { style: 'font-size:2.4rem;overflow-wrap:anywhere' }, wappen(v.w), ' ', v.name),
       el('p', {}, v.players === 1 ? 'Du bist als Erstes da.' : v.players + ' Spieler sind im Raum.'),
       el('p.soft', {}, 'Lass das Handy an und diese Seite offen. Gleich geht es los.')),
       el('div.row', { style: 'justify-content:center;margin-top:26px' },
@@ -177,7 +238,7 @@
   function countdown(v) {
     var s = Math.max(1, Math.ceil(v.startIn / 1000));
     fill(inhalt, el('div.center', {}, el('h1', {}, v.isPractice ? 'Übungsrunde' : v.round),
-      v.isPractice ? null : el('p', {}, v.name + ' gegen'), v.isPractice ? null : el('div.gold', { style: 'font-size:2rem;font-weight:800;overflow-wrap:anywhere' }, v.opp.name),
+      v.isPractice ? null : el('p', {}, v.name + ' gegen'), v.isPractice ? null : el('div.gold', { style: 'font-size:2rem;font-weight:800;overflow-wrap:anywhere' }, wappen(v.opp.w), ' ', v.opp.name),
       el('div.big', { style: 'margin-top:20px' }, s)));
     if (navigator.vibrate && s === 3) navigator.vibrate(150);
   }
@@ -286,6 +347,10 @@
     if (v.state === 'FINISHED') {
       teile.push(v.isChampion ? el('div.sieger', {}, el('div.big', {}, '🏆'), el('h1', {}, 'Du hast das Turnier gewonnen!')) :
         el('div.sieger', {}, el('p.soft', {}, 'Das Turnier gewinnt'), el('div.big', { style: 'font-size:2.4rem' }, v.champion || 'niemand')));
+    } else if (l && l.liga) {
+      var frei = l.reason === 'spielfrei';
+      teile.push(el('div.center', {}, el('h1' + (l.won || l.draw ? '.gold' : ''), {}, frei ? 'Spielfrei' : l.won ? 'Sieg! 3 Punkte' : l.draw ? 'Unentschieden, 1 Punkt' : 'Niederlage'),
+        el('p', {}, frei ? 'An diesem Spieltag hattest du keinen Gegner.' : v.outIn ? 'Für das Finale hat es nicht gereicht.' : !l.me ? 'Dein Gegner ist nicht mehr da.' : '')));
     } else if (l) {
       var titel = !l.me ? 'Du hast ein Freilos.' : l.won ? 'Gewonnen!' : l.open ? 'Knapp daneben' : l.lucky ? 'Verloren, aber du rückst nach!' : 'Ausgeschieden';
       var text = !l.me ? 'Du bist ohne Duell eine Runde weiter.' : l.open ? 'Dieses Duell ist verloren. Die besten Verlierer können aber noch nachrücken.' : l.lucky ? 'Du gehörst zu den besten Verlierern und bist weiter.' :
@@ -294,9 +359,10 @@
     } else {
       teile.push(el('div.center', {}, el('h1', {}, 'Das Turnier läuft schon'), el('p', {}, 'Du kannst zuschauen und üben. Beim nächsten Turnier bist du dabei.')));
     }
+    if (v.place) teile.push(el('p.center', {}, 'Tabelle: ', el('b.gold', {}, 'Platz ' + v.place.nr + ' von ' + v.place.of), ', ' + v.place.points + (v.place.points === 1 ? ' Punkt' : ' Punkte')));
     if (l && l.me) teile.push(el('div.panel', {}, el('p.small.soft.center', {}, l.round), duell(v.name, l.me, l.opp, l.them),
       el('p.small.soft.center', {}, 'Entscheidend: ' + l.reason)));
-    if (v.next) teile.push(el('div.panel.center', {}, el('p.soft', {}, 'Als Nächstes: ' + v.next.round), v.next.opp ? el('h2', {}, 'gegen ' + v.next.opp) : el('h2', {}, 'Freilos')));
+    if (v.next) teile.push(el('div.panel.center', {}, el('p.soft', {}, 'Als Nächstes: ' + v.next.round), v.next.opp ? el('h2', {}, 'gegen ', wappen(v.next.w), ' ', v.next.opp) : el('h2', {}, v.next.liga ? 'Spielfrei' : 'Freilos')));
     if (v.practiceRun) teile.push(el('p.center', {}, 'Übungsrunde: ' + v.practiceRun.right + ' von ' + v.practiceRun.n + ' richtig'));
     if (v.practiceOk) teile.push(el('button' + (v.in ? '' : '.main'), {
       style: 'width:100%', on: function () { api('POST', 'practise', { t: ich[gewaehlt].t }).then(schleife, function (e) { melde(e.message); }); }
@@ -304,6 +370,7 @@
     if (baum && baum.rounds.length) {
       var r = baum.rounds[baum.rounds.length - 1];
       teile.push(el('div', { style: 'margin-top:24px' }, runde(r, baum.state === 'ROUND')));
+      if (baum.table.length) teile.push(el('div', { style: 'margin-top:20px' }, tabelle(baum, v.name)));
     }
     fill(inhalt, teile);
   }

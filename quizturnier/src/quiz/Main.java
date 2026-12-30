@@ -51,6 +51,7 @@ public final class Main {
     private final String key;
     private final boolean cloud;
     private int port;
+    private boolean adjusted; // Einstellungen seit dem Start schon übernommen
     private boolean custom; // eigene Fragen geladen (nicht nur die Beispiele)
     private final Map<String, Path> images = new java.util.concurrent.ConcurrentHashMap<>();
     private int tries = 30;
@@ -60,6 +61,7 @@ public final class Main {
         this.dir = dir;
         this.cloud = cloud;
         key = hash("quizturnier:" + pin);
+        room.fixedNames = Names.parse(new String(resource("vereine.txt"), StandardCharsets.UTF_8), "");
         Files.createDirectories(dir.resolve("bilder"));
         try (var l = Files.list(dir.resolve("bilder"))) {
             l.filter(p -> Bank.IMAGE_ID.matcher(p.getFileName().toString()).matches()).forEach(p -> images.put(p.getFileName().toString(), p));
@@ -291,6 +293,7 @@ public final class Main {
         java.util.Set<String> s = new java.util.TreeSet<>();
         synchronized (room) {
             for (Bank.Question q : room.bank.all) for (String i : q.images()) if (!images.containsKey(i)) s.add(i);
+            for (String i : room.crests.values()) if (!images.containsKey(i)) s.add(i);
         }
         return new ArrayList<>(s);
     }
@@ -303,6 +306,16 @@ public final class Main {
 
     private static void send(HttpExchange x, int status, String type, byte[] b) throws IOException {
         x.getResponseHeaders().set("Content-Type", type);
+        String accepts = x.getRequestHeaders().getFirst("Accept-Encoding");
+        if (b.length > 800 && !type.startsWith("image/") && accepts != null && accepts.contains("gzip")) {
+            var out = new java.io.ByteArrayOutputStream(b.length / 3);
+            try (var z = new java.util.zip.GZIPOutputStream(out)) {
+                z.write(b);
+            }
+            b = out.toByteArray();
+            x.getResponseHeaders().set("Content-Encoding", "gzip");
+            x.getResponseHeaders().set("Vary", "Accept-Encoding");
+        }
         boolean head = x.getRequestMethod().equals("HEAD");
         x.sendResponseHeaders(status, head ? -1 : b.length);
         if (!head) x.getResponseBody().write(b);
@@ -342,6 +355,8 @@ public final class Main {
                     return Map.of("app", "quizturnier");
                 case "view":
                     return room.view(t, p.get("also"), p.containsKey("loaded") ? num(p, "loaded") : -1);
+                case "raum":
+                    return room.entrance(p.get("c"));
                 case "board":
                     if (!room.mayWatch(p.get("c"), t)) throw new Room.Oops("Der Raum-Code stimmt nicht.");
                     return room.board();
@@ -397,10 +412,12 @@ public final class Main {
                 v.put("urls", cloud ? List.of() : urls());
                 v.put("cloud", cloud);
                 v.put("custom", custom);
+                v.put("adjusted", adjusted);
                 v.put("missing", missing());
                 return v;
             }
             if (path.equals("fragen")) return bankText();
+            if (path.equals("namen")) return Map.of("names", room.allNames());
             throw new Room.Oops("Unbekannt.");
         }
         switch (path) {
@@ -411,8 +428,10 @@ public final class Main {
             case "newroom" -> room.lobby(true);
             case "kick" -> room.remove(num(p, "id"));
             case "bot" -> room.addBot(num(p, "skill"));
-            case "settings" -> room.settings(num(p, "n"), num(p, "seconds"), "1".equals(p.get("auto")), "1".equals(p.get("practice")),
-                    List.of(p.getOrDefault("off", "").split("\n")));
+            case "settings" -> {
+                adjusted = true;
+                room.settings(p);
+            }
             case "pruefen" -> {
                 Bank b = Bank.parse(p.getOrDefault("text", ""));
                 return Map.of("count", b.all.size(), "errors", b.errors, "text", b.text());

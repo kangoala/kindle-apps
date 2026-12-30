@@ -58,6 +58,75 @@ public class TurnierTest {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    static void liga(Random rnd) throws Exception {
+        for (int n = 2; n <= 17; n++) for (int days : new int[]{0, 1, 4}) for (int variant = 0; variant < 3; variant++) {
+            Room r = room();
+            r.league = true;
+            r.finals = variant != 1;
+            r.days = days;
+            r.questions = 3;
+            for (int i = 0; i < n; i++) r.addBot(40 + 3 * i);
+            r.start();
+            int want = days == 0 ? (n % 2 == 0 ? n - 1 : n) : days, steps = 0;
+            Map<String, Integer> pairs = new HashMap<>();
+            while (r.state != Room.State.FINISHED) {
+                ok(++steps < 100000, "Liga endet nicht");
+                clock += 200;
+                r.tick();
+                if (variant == 2 && n > 3 && r.rounds.size() == 2 && r.players.size() == n) r.remove(r.players.get(1).id);
+                if (r.state == Room.State.PAUSE) r.next();
+            }
+            int played = 0;
+            for (Room.Round x : r.rounds) {
+                if (x.day == 0) continue;
+                played++;
+                Set<Room.Player> once = new HashSet<>();
+                for (Room.Match m : x.matches) for (Room.Player p : new Room.Player[]{m.a, m.b}) if (p != null) ok(once.add(p), "doppelt am Spieltag");
+                ok(once.size() == n, "alle eingeteilt");
+                for (Room.Match m : x.matches) if (m.a != null && m.b != null) pairs.merge(Math.min(m.a.id, m.b.id) + "-" + Math.max(m.a.id, m.b.id), 1, Integer::sum);
+            }
+            ok(played == want, "Spieltage " + played + " statt " + want);
+            if (days == 0) ok(pairs.size() == n * (n - 1) / 2 && Collections.max(pairs.values()) == 1, "jeder gegen jeden");
+            int left = r.players.size(), before = want > 1 ? left : n;
+            ok(r.rounds.size() - played == (r.finals ? before > 3 ? 2 : 1 : 0), "Finalrunden bei " + n);
+            List<Map<String, Object>> t = (List<Map<String, Object>>) r.board().get("table");
+            ok(t.size() == left, "Tabelle " + t.size());
+            int plus = 0, minus = 0;
+            for (int i = 0; i < t.size(); i++) {
+                Map<String, Object> z = t.get(i);
+                int s = (Integer) z.get("s"), u = (Integer) z.get("u");
+                ok((Integer) z.get("p") == 3 * s + u && (Integer) z.get("g") == s + u + (Integer) z.get("v"), "Punkte");
+                plus += (Integer) z.get("plus");
+                minus += (Integer) z.get("minus");
+                if (i > 0) {
+                    Map<String, Object> o = t.get(i - 1);
+                    int po = (Integer) o.get("p"), pz = (Integer) z.get("p");
+                    int d1 = (Integer) o.get("plus") - (Integer) o.get("minus"), d2 = (Integer) z.get("plus") - (Integer) z.get("minus");
+                    ok(po > pz || po == pz && d1 >= d2, "Reihenfolge");
+                    if (po == pz && d1 == d2 && n % 2 == 0 && variant != 2) ok((Long) o.get("ms") <= (Long) z.get("ms"), "Zeit entscheidet");
+                }
+            }
+            if (left == n) ok(plus == minus, "Summe der Treffer");
+            if (!r.finals) ok(r.champion.name.equals(t.get(0).get("name")), "Tabellenerster gewinnt");
+        }
+        // Namensliste
+        Room r = room();
+        r.fixedNames = Names.parse(Files.readString(Path.of("web/vereine.txt")), "");
+        ok(r.fixedNames.size() == 56, "Vereine " + r.fixedNames.size());
+        ok(r.fixedNames.stream().filter(e -> e.list().equals("3. Liga")).count() == 20, "3. Liga");
+        r.settings(Map.of("listOnly", "1", "lists", "1. Bundesliga\nEigene Liste", "own", "Team Zahnrad\nTeam Ölkanne | ÖLK | #112233\n\nTeam Zahnrad"));
+        ok(((List<?>) r.entrance(r.code).get("names")).size() == 20, "Auswahl");
+        ok(r.join(r.code, "fc bayern münchen", "1").name.equals("FC Bayern München"), "Verein");
+        for (String bad : new String[]{"FC Bayern München", "Hertha BSC", "Otto"}) {
+            boolean thrown = false;
+            try { r.join(r.code, bad, "2"); } catch (Room.Oops e) { thrown = true; }
+            ok(thrown, bad);
+        }
+        ok(Names.plain("1. FC Köln").equals(Names.plain("1-fc-koeln")), "Wappen-Dateiname");
+        Json.of(r.teacher());
+    }
+
     public static void main(String[] a) throws Exception {
         Random rnd = new Random(5);
         for (int n = 2; n <= 40; n++) {
@@ -87,6 +156,7 @@ public class TurnierTest {
                 r.tick();
             }
         }
+        liga(rnd);
         // Gleich viele richtig: der Schnellere gewinnt; geschönte Zeit vom Handy zählt nicht
         Room r = room();
         Room.Player x = r.join(r.code, "Anna", "1"), y = r.join(r.code, "Ben", "2");

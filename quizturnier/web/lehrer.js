@@ -39,16 +39,20 @@
 
   function hole() {
     clearTimeout(timer);
+    var stand = aenderung;
     get('state').then(function (s) {
       offline(false);
+      if (st && (sendet || stand !== aenderung)) uebernimmEigene(s); // eigene Änderung ist noch unterwegs
       st = s;
       if (geprueft !== s.epoch) { geprueft = s.epoch; versucht = {}; wiederherstellen(); } // neue Kennung = Server wurde neu gestartet
       nachliefern();
       zeige();
+      clearTimeout(timer); // auch bei mehreren Abfragen gleichzeitig läuft nur ein Takt weiter
       timer = setTimeout(hole, 1000);
     }, function (e) {
       if (e.status === 403) { speicher.set('lehrer', null); return anmelden(); }
       offline(true);
+      clearTimeout(timer);
       timer = setTimeout(hole, 2000);
     });
   }
@@ -56,6 +60,15 @@
   /** Im Internet vergisst der Raum nach einer Pause die Fragen; dieser Browser hebt eine Kopie auf. */
   function wiederherstellen() {
     var k = speicher.get('fragen');
+    var e = speicher.get('einstellungen');
+    if (!st.adjusted && e && st.state === 'LOBBY') {
+      try {
+        e = JSON.parse(e);
+        FELDER.forEach(function (f) { if (e[f] !== undefined) st[f] = e[f]; });
+        ['topics', 'lists'].forEach(function (f) { st[f].forEach(function (t) { t.on = f === 'topics' ? e.off.indexOf(t.name) < 0 : e.lists.indexOf(t.name) >= 0; }); });
+        einstellen({});
+      } catch (x) { speicher.set('einstellungen', null); }
+    }
     if (st.custom || !k) return;
     tu('fragen', { rev: st.rev, text: k }).then(function (r) { if (r) melde(r.count + ' eigene Fragen wiederhergestellt.'); });
   }
@@ -91,25 +104,27 @@
     return post('bild', { data: base64 }).then(function (r) { return imLager('put', r.id, base64).then(function () { return r.id; }); });
   }
   /** Verkleinert ein Foto oder einen Screenshot, damit es auf den Handys schnell da ist. */
-  function verkleinern(datei, max) {
+  function verkleinern(datei, max, durchsichtig) {
     return new Promise(function (ok, fail) {
       var url = URL.createObjectURL(datei), b = new Image();
       b.onload = function () {
         var f = Math.min(1, max / Math.max(b.naturalWidth, b.naturalHeight)), c = document.createElement('canvas'), g = c.getContext('2d');
         c.width = Math.max(1, Math.round(b.naturalWidth * f));
         c.height = Math.max(1, Math.round(b.naturalHeight * f));
-        g.fillStyle = '#fff';
-        g.fillRect(0, 0, c.width, c.height);
+        if (!durchsichtig) {
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, c.width, c.height);
+        }
         g.imageSmoothingQuality = 'high';
         g.drawImage(b, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+        ok((durchsichtig ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82)).split(',')[1]);
       };
       b.onerror = function () { URL.revokeObjectURL(url); fail({ message: 'Das Bild „' + datei.name + '“ kann der Browser nicht lesen. Bitte JPG oder PNG nehmen.' }); };
       b.src = url;
     });
   }
-  function bildSpeichern(datei, max) { return verkleinern(datei, max || 800).then(hochladen); }
+  function bildSpeichern(datei, max, durchsichtig) { return verkleinern(datei, max || 800, durchsichtig).then(hochladen); }
 
   function link() {
     var lokal = /^(localhost|127\.)/.test(location.hostname);
@@ -120,17 +135,22 @@
 
   function zeige() {
     if (tab === 'fragen') return;
-    st.startIn = Math.ceil(st.startIn / 1000);
-    st.autoIn = Math.ceil(st.autoIn / 1000);
+    if (!st.sekunden) {
+      st.sekunden = true;
+      st.startIn = Math.ceil(st.startIn / 1000);
+      st.autoIn = Math.ceil(st.autoIn / 1000);
+    }
     var neu = JSON.stringify(st);
-    if (neu === bild) return;
+    if (neu === bild || gedrueckt) return;
     // Nicht neu zeichnen, während eine Auswahl offen oder ein Knopf scharf ist.
     var a = document.activeElement;
-    if (bild && (a && a.tagName === 'SELECT' || seite.querySelector('.armed'))) return;
+    if (bild && (a && /^(SELECT|TEXTAREA)$/.test(a.tagName) || seite.querySelector('.armed'))) return;
     bild = neu;
+    var fokus = a && a.id && seite.contains(a) ? a.id : null;
     var offen = Array.prototype.map.call(seite.querySelectorAll('details[open]'), function (d) { return d.id; });
     fill(seite, kopf(), st.state === 'LOBBY' ? lobby() : turnier());
     offen.forEach(function (id) { if ($(id)) $(id).open = true; });
+    if (fokus && $(fokus)) $(fokus).focus({ preventScroll: true });
   }
 
   function kopf() {
@@ -142,21 +162,63 @@
   }
 
   // ---------- Vor dem Start
+  var FELDER = ['n', 'seconds', 'auto', 'practiceOk', 'league', 'finals', 'days', 'listOnly', 'own', 'crests'], aenderung = 0, sendet = false, nochmal = false;
+  function namenVon(liste, an) { return liste.filter(function (t) { return t.on === an; }).map(function (t) { return t.name; }); }
+  /** Zeigt die Änderung sofort und schickt immer nur den neuesten Stand; so geht auch bei schnellem Antippen nichts verloren. */
   function einstellen(neu) {
-    var s = { n: st.n, seconds: st.seconds, auto: st.auto ? 1 : 0, practice: st.practiceOk ? 1 : 0, off: st.topics.filter(function (t) { return !t.on; }).map(function (t) { return t.name; }).join('\n') };
-    for (var k in neu) s[k] = neu[k];
-    if (document.activeElement) document.activeElement.blur();
-    tu('settings', s);
+    for (var k in neu) st[k] = neu[k];
+    aenderung++;
+    st.pool = st.topics.reduce(function (z, t) { return z + (t.on ? t.count : 0); }, 0);
+    var e = { off: namenVon(st.topics, false), lists: namenVon(st.lists, true) };
+    FELDER.forEach(function (f) { e[f] = st[f]; });
+    speicher.set('einstellungen', JSON.stringify(e));
+    if (document.activeElement && document.activeElement.tagName === 'SELECT') document.activeElement.blur();
+    if (tab === 'raum') { gedrueckt = false; bild = ''; zeige(); }
+    if (sendet) { nochmal = true; return; }
+    sende();
+  }
+  function sende() {
+    sendet = true;
+    nochmal = false;
+    var c = Object.keys(st.crests).map(function (k) { return k + '=' + st.crests[k]; }).join('\n');
+    post('settings', { n: st.n, seconds: st.seconds, auto: st.auto ? 1 : 0, practice: st.practiceOk ? 1 : 0, league: st.league ? 1 : 0, finals: st.finals ? 1 : 0, days: st.days,
+      listOnly: st.listOnly ? 1 : 0, own: st.own, crests: c, off: namenVon(st.topics, false).join('\n'), lists: namenVon(st.lists, true).join('\n') }).then(function () {
+      if (nochmal) return sende();
+      sendet = false;
+      hole();
+    }, function (e) {
+      sendet = false;
+      melde(e.message);
+      hole();
+    });
+  }
+  function uebernimmEigene(s) {
+    FELDER.forEach(function (f) { s[f] = st[f]; });
+    ['topics', 'lists'].forEach(function (f) {
+      s[f].forEach(function (t) { st[f].forEach(function (a) { if (a.name === t.name) t.on = a.on; }); });
+    });
+    s.pool = s.topics.reduce(function (z, t) { return z + (t.on ? t.count : 0); }, 0);
+  }
+  function schalte(art, name, an) {
+    st[art].forEach(function (t) { if (t.name === name) t.on = an; });
+    einstellen({});
+  }
+  function alle(an) {
+    st.topics.forEach(function (t) { t.on = an; });
+    einstellen({});
   }
   function wahl(id, werte, wert, einheit, fn) {
     return el('select', { id: id, onchange: function () { fn(this.value); } }, werte.map(function (w) { return el('option', { value: w, selected: w === wert }, w + einheit); }));
   }
-  function haken(text, an, fn) {
-    return el('label.check', {}, el('input', { type: 'checkbox', checked: an, onchange: function () { fn(this.checked ? 1 : 0); } }), text);
+  function haken(text, an, fn, id) {
+    return el('label.check' + (an ? '.an' : ''), {}, el('input', { type: 'checkbox', id: id || 'h-' + text, checked: an, onchange: function () { fn(this.checked); } }), el('span', {}, text));
+  }
+  function umschalter(werte, wert, fn) {
+    return el('div.umschalter', {}, werte.map(function (w) { return el('button' + (w[0] === wert ? '.main' : ''), { 'aria-pressed': String(w[0] === wert), on: function () { fn(w[0]); } }, w[1]); }));
   }
   function leute() {
     return el('div.leute', {}, st.players.map(function (p) {
-      return el('span' + (p.on ? '' : '.weg'), { title: p.on ? 'verbunden' : 'keine Verbindung' }, p.name, sicher('✕', '✕?', function () { tu('kick', { id: p.id }); }));
+      return el('span' + (p.on ? '' : '.weg'), { title: p.on ? 'verbunden' : 'keine Verbindung' }, wappen(p.w), p.name, sicher('✕', '✕?', function () { tu('kick', { id: p.id }); }));
     }));
   }
 
@@ -175,22 +237,96 @@
     var spieler = el('div.panel', {}, el('h2', {}, n === 0 ? 'Noch niemand im Raum' : n === 1 ? '1 Spieler im Raum' : n + ' Spieler im Raum'), leute(),
       el('div.row', { style: 'margin-top:14px' }, el('span.soft', {}, 'Computer-Spieler dazu:'),
         [['leicht', 50], ['mittel', 70], ['schwer', 85]].map(function (x) { return el('button.mini', { on: function () { tu('bot', { skill: x[1] }); } }, '+ ' + x[0]); })));
-    var runden = plan(n);
+    var runden = st.league ? ligaplan(n) : plan(n);
+    var tage = st.days || (n % 2 ? n : n - 1);
     var regeln = el('div.panel', {}, el('h2', {}, 'Turnier'),
-      el('div.row', {}, el('div.grow', {}, el('label', { htmlFor: 'n' }, 'Fragen je Duell'), wahl('n', [3, 5, 7, 9, 11, 13, 15], st.n, '', function (w) { einstellen({ n: w }); })),
-        el('div.grow', {}, el('label', { htmlFor: 'sek' }, 'Zeit je Frage'), wahl('sek', [10, 15, 20, 30, 45, 60, 90], st.seconds, ' Sekunden', function (w) { einstellen({ seconds: w }); }))),
+      umschalter([[false, 'K.-o.-Turnier'], [true, 'Liga mit Tabelle']], st.league, function (x) { einstellen({ league: x }); }),
+      st.league ? el('div', {}, el('label', { htmlFor: 'tage' }, 'Spieltage'),
+        el('select', { id: 'tage', onchange: function () { einstellen({ days: +this.value }); } }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 17, 20, 34].map(function (w) {
+          return el('option', { value: w, selected: w === st.days }, w ? String(w) : 'Jeder gegen jeden' + (n > 1 ? ' (' + (n % 2 ? n : n - 1) + ')' : ''));
+        })),
+        haken('Die besten vier spielen Halbfinale und Finale', st.finals, function (x) { einstellen({ finals: x }); }),
+        n > 2 && n % 2 ? el('p.small.gold', {}, 'Ungerade Spielerzahl: An jedem Spieltag hat einer spielfrei und bekommt keine Punkte. Mit einem Computer-Spieler geht es auf.') : null,
+        n > 1 && tage > (n % 2 ? n : n - 1) ? el('p.small.gold', {}, 'Bei ' + n + ' Spielern wiederholen sich Paarungen nach ' + (n % 2 ? n : n - 1) + ' Spieltagen.') : null) : null,
+      el('div.row', {}, el('div.grow', {}, el('label', { htmlFor: 'n' }, 'Fragen je Duell'), wahl('n', [3, 5, 7, 9, 11, 13, 15], st.n, '', function (w) { einstellen({ n: +w }); })),
+        el('div.grow', {}, el('label', { htmlFor: 'sek' }, 'Zeit je Frage'), wahl('sek', [10, 15, 20, 30, 45, 60, 90], st.seconds, ' Sekunden', function (w) { einstellen({ seconds: +w }); }))),
       haken('Nächste Runde startet von selbst', st.auto, function (x) { einstellen({ auto: x }); }),
-      haken('Wer gerade nicht spielt, darf Übungsfragen beantworten', st.practiceOk, function (x) { einstellen({ practice: x }); }),
+      haken('Wer gerade nicht spielt, darf Übungsfragen beantworten', st.practiceOk, function (x) { einstellen({ practiceOk: x }); }),
       el('h3', { style: 'margin-top:18px' }, 'Themen'),
+      st.topics.length > 2 ? el('div.row', {}, el('button.mini', { on: function () { alle(true); } }, 'Alle auswählen'), el('button.mini', { on: function () { alle(false); } }, 'Alle abwählen')) : null,
       st.topics.length ? st.topics.map(function (t) {
-        return haken(t.name + ' (' + t.count + ')', t.on, function (x) {
-          einstellen({ off: st.topics.filter(function (y) { return y === t ? !x : !y.on; }).map(function (y) { return y.name; }).join('\n') });
-        });
+        return haken(t.name + ' (' + t.count + ')', t.on, function (x) { schalte('topics', t.name, x); }, 't-' + t.name);
       }) : el('p', {}, 'Es gibt noch keine Fragen.'),
       el('p.soft.small', {}, st.pool + ' Fragen ausgewählt.' + (n > 1 && st.pool < runden.length * st.n ? ' Für ' + runden.length + ' Runden ohne Wiederholung wären ' + runden.length * st.n + ' gut.' : '')),
-      n > 1 ? el('p', {}, 'Ablauf: ' + runden.join(', ')) : null,
+      n > 1 ? el('p', {}, 'Ablauf: ' + (st.league ? ligatext(n) : runden.join(', '))) : null,
       el('button.main', { style: 'width:100%;font-size:1.25rem;margin-top:8px', disabled: n < 2, on: function () { schlaf(); tu('start'); } }, n < 2 ? 'Mindestens 2 Spieler nötig' : 'Turnier starten'));
-    return el('div.zwei', {}, el('div', {}, beitritt, spieler), el('div', {}, regeln));
+    return el('div.zwei', {}, el('div', {}, beitritt, spieler), el('div', {}, regeln, namensPanel()));
+  }
+  function ligaplan(n) {
+    var l = [], t = st.days || (n % 2 ? n : n - 1);
+    for (var i = 1; i <= t; i++) l.push('Spieltag ' + i);
+    return st.finals ? l.concat(n > 3 ? ['Halbfinale', 'Finale'] : ['Finale']) : l;
+  }
+  function ligatext(n) {
+    var t = st.days || (n % 2 ? n : n - 1);
+    return t + (t === 1 ? ' Spieltag' : ' Spieltage') + (st.finals ? n > 3 ? ', Halbfinale, Finale' : ', Finale' : ', dann gewinnt der Tabellenerste');
+  }
+
+  // ---------- Namen der Spieler
+  function namensPanel() {
+    return el('div.panel', { id: 'namenpanel' }, el('h2', {}, 'Namen der Spieler'),
+      umschalter([[false, 'Frei eintippen'], [true, 'Nur aus einer Liste']], st.listOnly, function (x) {
+        if (x && !st.lists.some(function (l) { return l.on && l.count; })) st.lists[0].on = true;
+        einstellen({ listOnly: x });
+      }),
+      st.listOnly ? el('div', {}, st.lists.map(function (l) { return haken(l.name + ' (' + l.count + ')', l.on, function (x) { schalte('lists', l.name, x); }, 'l-' + l.name); }),
+        el('p.small.soft', {}, st.free + ' Namen zur Auswahl. Jeder Name kann nur einmal gewählt werden.'),
+        el('details', { id: 'eigene' }, el('summary', {}, 'Eigene Liste schreiben'), eigeneListe()),
+        el('details', { id: 'wappen' }, el('summary', {}, 'Echte Wappen oder Bilder hinzufügen' + (Object.keys(st.crests).length ? ' (' + Object.keys(st.crests).length + ')' : '')), wappenWahl())) :
+        el('p.small.soft', {}, 'Jeder tippt einen eigenen Namen ein.'));
+  }
+  function eigeneListe() {
+    var t = el('textarea', { id: 'eigenertext', value: st.own, placeholder: 'Team Zahnrad\nTeam Kolben\nTeam Feder', 'aria-label': 'Eigene Namen, einer je Zeile' });
+    return [el('p.small.soft', {}, 'Ein Name je Zeile. Wer mag, ergänzt Kürzel und zwei Farben: Team Zahnrad | ZAH | #aa3300 | #ffffff'), t,
+      el('button', { style: 'margin-top:8px', on: function () {
+        var l = st.lists.filter(function (x) { return x.name === 'Eigene Liste'; })[0], voll = !!t.value.trim();
+        if (voll) { l.on = true; l.count = l.count || 1; } else l.on = false;
+        t.blur();
+        einstellen({ own: t.value });
+        melde('Liste gespeichert.');
+      } }, 'Liste speichern')];
+  }
+  function schlicht(s) {
+    return (s.normalize ? s.normalize('NFC') : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+  }
+  function wappenWahl() {
+    var feld = el('input', { type: 'file', id: 'wappendateien', accept: 'image/*,.zip,application/zip', multiple: true });
+    feld.addEventListener('change', function () {
+      var l = Array.prototype.slice.call(feld.files), neu = {}, daneben = [];
+      feld.value = '';
+      if (!l.length) return;
+      melde('Bilder werden geladen …');
+      Promise.all([get('namen'), Promise.all(l.map(function (f) {
+        return /\.zip$/i.test(f.name) ? auspacken(f) : [{ namen: [f.name], blob: function () { return f; } }];
+      }))]).then(function (r) {
+        var namen = {};
+        r[0].names.forEach(function (n) { namen[schlicht(n)] = true; });
+        return [].concat.apply([], r[1]).reduce(function (p, d) {
+          var k = d.namen.map(function (n) { return schlicht(n.replace(/\.\w+$/, '')); }).filter(function (n) { return namen[n]; })[0];
+          if (!k) { daneben.push(d.namen[0]); return p; }
+          return p.then(function () { return bildSpeichern(d.blob(), 200, true); }).then(function (id) { neu[k] = id; });
+        }, Promise.resolve());
+      }).then(function () {
+        var alle = {}, k;
+        for (k in st.crests) alle[k] = st.crests[k];
+        for (k in neu) alle[k] = neu[k];
+        einstellen({ crests: alle });
+        var z = Object.keys(neu).length;
+        melde((z === 1 ? 'Ein Bild' : z + ' Bilder') + ' zugeordnet.' + (daneben.length ? ' Kein passender Name: ' + daneben.slice(0, 4).join(', ') + (daneben.length > 4 ? ' und weitere' : '') : ''));
+      }).catch(function (e) { melde(e.message || 'Das hat nicht geklappt.'); });
+    });
+    return [el('p.small.soft', {}, 'Ohne eigene Bilder zeigt das Spiel einfache Schilde in den Vereinsfarben. Für echte Wappen wählst du Bilddateien oder eine ZIP-Datei, die so heißen wie der Name, zum Beispiel „FC Schalke 04.png“.'), feld,
+      Object.keys(st.crests).length ? el('div', { style: 'margin-top:8px' }, sicher('Alle Bilder entfernen', 'Wirklich entfernen?', function () { einstellen({ crests: {} }); }, '.mini')) : null];
   }
   function plan(n) {
     var l = [], p = 1;
@@ -207,7 +343,7 @@
   // ---------- Während und nach dem Turnier
   function turnier() {
     var r = st.rounds[st.rounds.length - 1], offen = r.matches.filter(function (x) { return !x.decided; }).length, knopf;
-    if (st.state === 'ROUND') knopf = el('div.row', {}, el('h2.grow', { style: 'margin:0' }, st.startIn > 0 ? r.name + ' beginnt in ' + st.startIn : r.name + ': noch ' + offen + (offen === 1 ? ' Duell' : ' Duelle')),
+    if (st.state === 'ROUND') knopf = el('div.row', {}, el('h2.grow', { style: 'margin:0' }, st.startIn > 0 ? r.name + (r.day ? ' von ' + st.lastDay : '') + ' beginnt in ' + st.startIn : r.name + ': noch ' + offen + (offen === 1 ? ' Duell' : ' Duelle')),
       sicher('Runde jetzt beenden', 'Offene Fragen zählen als falsch. Beenden?', function () { tu('endround'); }));
     else if (st.state === 'PAUSE') knopf = el('div.row', {}, el('h2.grow', { style: 'margin:0' }, 'Runde beendet' + (st.autoIn >= 0 ? ', weiter in ' + st.autoIn + ' s' : '')),
       el('button.main', { style: 'font-size:1.2rem', on: function () { schlaf(); tu('next'); } }, r.name + ' starten'));
@@ -217,7 +353,7 @@
       st.state === 'FINISHED' ? auswertung() : null,
       el('details', { id: 'leute', style: 'margin-top:18px' }, el('summary', {}, 'Teilnehmer (' + st.players.length + '), Raum-Code ' + st.code), leute()),
       el('div.row', { style: 'margin-top:12px' }, haken('Nächste Runde startet von selbst', st.auto, function (x) { einstellen({ auto: x }); }),
-        haken('Üben erlaubt', st.practiceOk, function (x) { einstellen({ practice: x }); }),
+        haken('Üben erlaubt', st.practiceOk, function (x) { einstellen({ practiceOk: x }); }),
         st.state !== 'FINISHED' ? sicher('Turnier abbrechen', 'Wirklich abbrechen?', function () { tu('lobby'); }, '.mini') : null));
   }
   function auswertung() {
@@ -312,6 +448,43 @@
     if (alt) { f.scrollIntoView(); $('ff').focus(); }
   }
 
+  function auspacken(f) {
+    if (f.size > 300e6) return Promise.reject({ message: 'Die ZIP-Datei ist zu groß (höchstens 300 MB).' });
+    return new Promise(function (ok, fail) {
+      var r = new FileReader();
+      r.onload = function () {
+        var daten = new Uint8Array(r.result), l = [];
+        try {
+          // Zuerst nur das Verzeichnis lesen; entpackt wird erst, was gebraucht wird.
+          fflate.unzipSync(daten, { filter: function (d) {
+            var pfad = d.name.replace(/\\/g, '/'), name = pfad.split('/').pop(), art = (/\.(\w+)$/.exec(name) || ['', ''])[1].toLowerCase();
+            if (/^(__MACOSX|\.)/.test(pfad) || name[0] === '.' || d.originalSize > 60e6) return false;
+            if (/^(txt|csv|png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/.test(art)) {
+              l.push({ namen: varianten(name), blob: function () {
+                var x = fflate.unzipSync(daten, { filter: function (y) { return y.name === d.name; } })[d.name];
+                var b = new Blob([x], { type: art === 'svg' ? 'image/svg+xml' : /txt|csv/.test(art) ? 'text/plain' : 'image/' + art.replace('jpg', 'jpeg') });
+                b.name = varianten(name).pop();
+                return b;
+              } });
+            }
+            return false;
+          } });
+        } catch (e) { return fail({ message: 'Die ZIP-Datei „' + f.name + '“ ist beschädigt oder keine echte ZIP-Datei.' }); }
+        if (!l.length) return fail({ message: 'In der ZIP-Datei „' + f.name + '“ sind keine Bilder.' });
+        ok(l);
+      };
+      r.onerror = function () { fail({ message: 'Die ZIP-Datei konnte nicht gelesen werden.' }); };
+      r.readAsArrayBuffer(f);
+    });
+  }
+  /** Umlaute in ZIP-Dateinamen: Windows schreibt sie oft im alten DOS-Zeichensatz, der Mac ohne Kennzeichnung in UTF-8. */
+  function varianten(name) {
+    var l = [name], dos = { '\x84': 'ä', '\x94': 'ö', '\x81': 'ü', '\x8e': 'Ä', '\x99': 'Ö', '\x9a': 'Ü', '\xe1': 'ß' };
+    l.push(name.replace(/[\x81\x84\x8e\x94\x99\x9a\xe1]/g, function (c) { return dos[c]; }));
+    try { l.push(decodeURIComponent(escape(name))); } catch (e) { /* war kein UTF-8 */ }
+    return l;
+  }
+
   function einlesen() {
     var text = el('textarea', { id: 'et', placeholder: 'Thema: Werkstoffe\nWelches Metall ist flüssig bei Raumtemperatur? | Quecksilber | Blei | Zinn | Zink' });
     var datei = el('input', { type: 'file', id: 'ed', accept: '.txt,.csv,.zip,text/plain,text/csv,application/zip', multiple: true }), erg = el('div', { role: 'status' });
@@ -330,6 +503,15 @@
     function bilderAus(t) {
       var daten = [];
       t = t.replace(/^#bild ([0-9a-f]{16}) (\S+)[ \t]*\r?\n?/gm, function (_, id, d) { daten.push(d); return ''; });
+      t = t.replace(/^#namen (\S+)[ \t]*\r?\n?/gm, function (_, d) {
+        try {
+          var e = JSON.parse(decodeURIComponent(d)), alle = {}, k;
+          for (k in st.crests) alle[k] = st.crests[k];
+          for (k in e.crests) alle[k] = e.crests[k];
+          einstellen({ own: st.own || e.own, crests: alle });
+        } catch (x) { /* unbrauchbare Zeile */ }
+        return '';
+      });
       if (daten.length) melde(daten.length + ' Bilder werden geladen …');
       return daten.reduce(function (p, d) { return p.then(function () { return hochladen(d); }); }, Promise.resolve()).then(function () { return t; });
     }
@@ -374,42 +556,6 @@
         });
       }, Promise.resolve()).then(function () { return n; });
     }
-    function auspacken(f) {
-      if (f.size > 300e6) return Promise.reject({ message: 'Die ZIP-Datei ist zu groß (höchstens 300 MB).' });
-      return new Promise(function (ok, fail) {
-        var r = new FileReader();
-        r.onload = function () {
-          var daten = new Uint8Array(r.result), l = [];
-          try {
-            // Zuerst nur das Verzeichnis lesen; entpackt wird erst, was gebraucht wird.
-            fflate.unzipSync(daten, { filter: function (d) {
-              var pfad = d.name.replace(/\\/g, '/'), name = pfad.split('/').pop(), art = (/\.(\w+)$/.exec(name) || ['', ''])[1].toLowerCase();
-              if (/^(__MACOSX|\.)/.test(pfad) || name[0] === '.' || d.originalSize > 60e6) return false;
-              if (/^(txt|csv|png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/.test(art)) {
-                l.push({ namen: varianten(name), blob: function () {
-                  var x = fflate.unzipSync(daten, { filter: function (y) { return y.name === d.name; } })[d.name];
-                  var b = new Blob([x], { type: art === 'svg' ? 'image/svg+xml' : /txt|csv/.test(art) ? 'text/plain' : 'image/' + art.replace('jpg', 'jpeg') });
-                  b.name = varianten(name).pop();
-                  return b;
-                } });
-              }
-              return false;
-            } });
-          } catch (e) { return fail({ message: 'Die ZIP-Datei „' + f.name + '“ ist beschädigt oder keine echte ZIP-Datei.' }); }
-          if (!l.length) return fail({ message: 'In der ZIP-Datei „' + f.name + '“ sind keine Bilder.' });
-          ok(l);
-        };
-        r.onerror = function () { fail({ message: 'Die ZIP-Datei konnte nicht gelesen werden.' }); };
-        r.readAsArrayBuffer(f);
-      });
-    }
-    /** Umlaute in ZIP-Dateinamen: Windows schreibt sie oft im alten DOS-Zeichensatz, der Mac ohne Kennzeichnung in UTF-8. */
-    function varianten(name) {
-      var l = [name], dos = { '\x84': 'ä', '\x94': 'ö', '\x81': 'ü', '\x8e': 'Ä', '\x99': 'Ö', '\x9a': 'Ü', '\xe1': 'ß' };
-      l.push(name.replace(/[\x81\x84\x8e\x94\x99\x9a\xe1]/g, function (c) { return dos[c]; }));
-      try { l.push(decodeURIComponent(escape(name))); } catch (e) { /* war kein UTF-8 */ }
-      return l;
-    }
     function pruefe() {
       if (!text.value.trim()) return melde('Bitte zuerst Fragen einfügen oder eine Datei wählen.');
       post('pruefen', { text: text.value }).then(function (r) {
@@ -441,7 +587,8 @@
   function sicherung() {
     var knopf = el('button', {
       on: function () {
-        var ids = {};
+        var ids = {}, namen = st.own || Object.keys(st.crests).length ? '#namen ' + encodeURIComponent(JSON.stringify({ own: st.own, crests: st.crests })) + '\n' : '';
+        for (var c in st.crests) ids[st.crests[c]] = true;
         (bank.text.match(/\[bild:[0-9a-f]{16}\]/g) || []).forEach(function (x) { ids[x.slice(6, 22)] = true; });
         knopf.disabled = true;
         var teile = [], fehlt = 0;
@@ -449,7 +596,7 @@
           return p.then(function () { return holeBild(id); }).then(function (d) { if (d) teile.push('#bild ' + id + ' ' + d); else fehlt++; });
         }, Promise.resolve()).then(function () {
           knopf.disabled = false;
-          var t = '\uFEFF' + bank.text + (teile.length ? '\n' + teile.join('\n') + '\n' : '');
+          var t = '\uFEFF' + bank.text + (namen ? '\n' + namen : '') + (teile.length ? '\n' + teile.join('\n') + '\n' : '');
           var a = el('a', { download: 'quizturnier-fragen.txt', href: URL.createObjectURL(new Blob([t.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' })) });
           document.body.appendChild(a);
           a.click();
