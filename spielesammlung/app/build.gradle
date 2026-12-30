@@ -1,0 +1,75 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Versionsnummer der Sammlung = laufende Nummer des GitHub-Bauvorgangs
+def run = (System.getenv('SAMMLUNG_CODE') ?: '1') as int
+
+android {
+    namespace 'de.bb6.spielesammlung'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.bb6.spielesammlung'
+        minSdk 19
+        // Läuft von Android 4.4 (altes Fire OS) über 7.1 (Kindle mit Lineage) bis zu aktuellen Handys.
+        // 34 = Android 14: neue Android-Versionen installieren die App ohne Warnung.
+        targetSdk 34
+        versionCode run
+        versionName "1.${run}"
+    }
+
+    sourceSets {
+        main.java.srcDirs += '../gen/catalog'
+    }
+
+    // Signatur: Die Schlüsseldatei liegt verschlüsselt im Repo. Das Passwort steht NUR im
+    // GitHub-Secret SAMMLUNG_SIGNING_PASSWORD (Einstellungen → Secrets and variables → Actions).
+    def signPw = System.getenv('SAMMLUNG_SIGNING_PASSWORD')
+    signingConfigs {
+        if (signPw) {
+            shared {
+                storeFile file('sammlung-signatur.p12')
+                storeType 'pkcs12'
+                storePassword signPw
+                keyAlias 'spielesammlung'
+                keyPassword signPw
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Verkleinert nur die fremden Bibliotheken (z. B. SMB fürs Trainingsbuch); unser Code bleibt,
+            // wie er ist. Ohne Verkleinern wäre die App für Android 4.4 zu groß (64K-Grenze).
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signPw) signingConfig signingConfigs.shared
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA',
+                         'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES']
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    file('../gen/modules.txt').readLines().findAll { it.trim() }.each { name ->
+        implementation project(":${name}")
+    }
+}

@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        google()
+        // Spiegel von Maven Central bei Google: Maven Central lehnt GitHub-Bauten manchmal ab (Fehler 429)
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        // Spiegel von Maven Central bei Google: Maven Central lehnt GitHub-Bauten manchmal ab (Fehler 429)
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+    }
+}
+rootProject.name = "Spielesammlung"
+include ':app'
+// Die Spiele-Module erzeugt tools/sync_games.py in gen/<ordner>
+def modules = file('gen/modules.txt')
+if (modules.exists()) {
+    modules.readLines().findAll { it.trim() }.each { name ->
+        include ":${name}"
+        project(":${name}").projectDir = file("gen/${name}")
+    }
+}
