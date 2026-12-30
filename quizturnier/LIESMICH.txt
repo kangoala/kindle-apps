@@ -1,0 +1,9 @@
+Quiz-Turnier
+
+1. Den ganzen Ordner "Quiz-Turnier" entpacken und Quiz-Turnier.exe starten.
+2. Fragt die Windows-Firewall nach: Zugriff erlauben, auch für öffentliche Netzwerke.
+3. Im Browser öffnet sich die Lehreransicht mit QR-Code und Raum-Code.
+4. Die Schüler scannen den QR-Code, tippen ihren Namen ein und sind im Raum.
+5. "Turnier starten" antippen. Das kleine Fenster muss dabei offen bleiben.
+
+Fragen liegen unter %APPDATA%\QuizTurnier\fragen.txt

@@ -1,0 +1,75 @@
+name: Quiz-Turnier bauen
+
+on:
+  push:
+    paths:
+      - 'quizturnier/**'
+      - '.github/workflows/quizturnier.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Bauen und prüfen
+        run: |
+          quizturnier/bauen.sh
+          cd quizturnier
+          javac --release 17 -encoding UTF-8 -cp build/k -d build/t test/*.java
+          java -cp build/k:build/t quiz.TurnierTest
+      - name: Internet-Fassung bauen und starten
+        run: |
+          docker build -t quiz quizturnier
+          docker run -d --cpus 0.1 -m 512m -p 10000:10000 -e PORT=10000 -e LEHRER_PASSWORT=geheim --name raum quiz
+          for i in $(seq 90); do curl -sf localhost:10000/api/ping && break; sleep 1; done
+          echo "bereit nach $SECONDS s"
+          curl -sf localhost:10000/ | grep -q schueler.js
+          curl -sf -d pin=geheim localhost:10000/api/t/login | grep -q '"k"'
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    # nie zwei gleichzeitig: beide wollen dasselbe Release neu anlegen
+    concurrency:
+      group: quizturnier-release
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Programm bauen
+        run: |
+          quizturnier/bauen.sh
+          mkdir -p ein && cp quizturnier/build/quizturnier.jar ein/
+          jpackage --type app-image --name Quiz-Turnier --input ein --main-jar quizturnier.jar --main-class quiz.Main \
+            --icon quizturnier/symbol.ico --add-modules java.desktop,jdk.httpserver --java-options -Xmx512m --dest aus
+          cp quizturnier/LIESMICH.txt aus/Quiz-Turnier/
+      - name: Programm starten und ansprechen
+        run: |
+          ./aus/Quiz-Turnier/Quiz-Turnier.exe &
+          for i in $(seq 40); do curl -sf localhost:8080/api/ping && break; sleep 1; done
+          curl -sf localhost:8080/lehrer | grep -q lehrer.js
+          test -f "$APPDATA/QuizTurnier/pin.txt"
+          taskkill //F //IM Quiz-Turnier.exe
+      - name: Als Download bereitstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd aus && 7z a -tzip ../Quiz-Turnier-Windows.zip Quiz-Turnier > /dev/null)
+          gh release delete quizturnier-latest -y --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create quizturnier-latest Quiz-Turnier-Windows.zip quizturnier/build/quizturnier.jar --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Quiz-Turnier – neueste Version" \
+            --notes "Windows: ZIP entpacken und Quiz-Turnier.exe starten. Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."

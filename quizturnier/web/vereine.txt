@@ -1,0 +1,112 @@
+# Vereinslisten Saison 2026/27. Aufbau: Name | Kürzel | Farbe 1 | Farbe 2
+Liste: 1. Bundesliga
+FC Augsburg | FCA | #ba3733 | #46714d
+1. FC Union Berlin | FCU | #d4011d | #ffd700
+Werder Bremen | SVW | #1d9053 | #ffffff
+Borussia Dortmund | BVB | #fde100 | #111111
+SV Elversberg | SVE | #111111 | #ffffff
+Eintracht Frankfurt | SGE | #111111 | #e1000f
+SC Freiburg | SCF | #d00020 | #111111
+Hamburger SV | HSV | #0a3f86 | #ffffff
+TSG Hoffenheim | TSG | #1961b5 | #ffffff
+1. FC Köln | KOE | #ed1c24 | #ffffff
+RB Leipzig | RBL | #ffffff | #dd0741
+Bayer 04 Leverkusen | B04 | #e32221 | #111111
+1. FSV Mainz 05 | M05 | #c3141e | #ffffff
+Borussia Mönchengladbach | BMG | #111111 | #1fa04b
+FC Bayern München | FCB | #dc052d | #0066b2
+SC Paderborn 07 | SCP | #005ca8 | #111111
+FC Schalke 04 | S04 | #004d9d | #ffffff
+VfB Stuttgart | VFB | #ffffff | #e32219
+
+Liste: 2. Bundesliga
+Hertha BSC | BSC | #005ca9 | #ffffff
+Arminia Bielefeld | DSC | #004e95 | #111111
+VfL Bochum | BOC | #005ca9 | #ffffff
+Eintracht Braunschweig | EBS | #ffe500 | #0055a4
+Energie Cottbus | FCE | #e2001a | #ffffff
+SV Darmstadt 98 | D98 | #004b9c | #ffffff
+Dynamo Dresden | SGD | #fcd800 | #8b1a1a
+SpVgg Greuther Fürth | SGF | #009933 | #ffffff
+Hannover 96 | H96 | #111111 | #179c41
+1. FC Heidenheim | FCH | #e2001a | #003e7e
+1. FC Kaiserslautern | FCK | #c8102e | #ffffff
+Karlsruher SC | KSC | #005ca8 | #ffffff
+Holstein Kiel | KSV | #0060a9 | #e2001a
+1. FC Magdeburg | FCM | #0065ae | #ffffff
+1. FC Nürnberg | FCN | #9b1c2e | #ffffff
+VfL Osnabrück | OSN | #6d2482 | #ffffff
+FC St. Pauli | STP | #5d3a26 | #ffffff
+VfL Wolfsburg | WOB | #65b32e | #ffffff
+
+Liste: 3. Liga
+Alemannia Aachen | AAC | #ffe600 | #111111
+MSV Duisburg | MSV | #0063b1 | #ffffff
+Fortuna Düsseldorf | F95 | #da251d | #ffffff
+Rot-Weiss Essen | RWE | #e2001a | #ffffff
+SG Sonnenhof Großaspach | SGG | #d50f1e | #111111
+TSV Havelse | HAV | #c8102e | #ffffff
+TSG Hoffenheim II | TS2 | #1961b5 | #ffffff
+FC Ingolstadt 04 | FCI | #111111 | #d4001f
+Fortuna Köln | FKO | #d6001c | #ffffff
+Viktoria Köln | VIK | #111111 | #d4001f
+Waldhof Mannheim | WMA | #0b3c8c | #111111
+SV Meppen | SVM | #0057a8 | #ffffff
+Preußen Münster | PRM | #006b3f | #111111
+Jahn Regensburg | SSV | #e2001a | #ffffff
+Hansa Rostock | HRO | #0082c8 | #e2001a
+1. FC Saarbrücken | SAA | #0b3a82 | #111111
+VfB Stuttgart II | VF2 | #ffffff | #e32219
+SC Verl | VER | #111111 | #ffffff
+SV Wehen Wiesbaden | WWI | #e2001a | #111111
+Würzburger Kickers | FWK | #e30613 | #ffffff
+
+Liste: Vereine der Region
+VfR Achern | VFR | #c4151c | #ffffff
+Bahlinger SC | BSC | #d8211f | #ffffff
+VfB Bühl | VFB | #d01414 | #111111
+SV Bad Peterstal | SVB | #1c9e0c | #ffffff
+SV Bühlertal | SVB | #d8241c | #ffffff
+FC Denzlingen | FCD | #0f8fbe | #ffffff
+SC Durbachtal | SCD | #14186e | #1a7a2a
+ASV Durlach | ASV | #17335f | #18c4f0
+VfR Elgersweier | VFR | #e01818 | #111111
+FC Emmendingen | FCE | #111111 | #ffffff
+FC Fischerbach | FCF | #5b7bf0 | #ffffff
+FV Gamshurst | FVG | #1a1ad8 | #e01414
+SV Haslach | SVH | #111111 | #ffffff
+SV Hausach | SVH | #d81414 | #ffffff
+VfR Hornberg | VFR | #1414a0 | #ffffff
+SC Hofstetten | SCH | #e81414 | #111111
+Kehler FV | KFV | #13562e | #ffffff
+TuS Kinzigtal | TUS | #14472a | #ffffff
+FC Kirnbach | FCK | #111111 | #ffffff
+SV 08 Kuppenheim | SVK | #52aeea | #111111
+SC Lahr | SCL | #111111 | #1a55a0
+SV Linx | SVL | #111111 | #d8b414
+SV Mühlenbach | SVM | #3f9654 | #ffffff
+SV Niederschopfheim | SVN | #1259a8 | #ffffff
+FC Nöttingen | FCN | #543a98 | #ffffff
+SV Oberachern | SVO | #1414d0 | #ffffff
+SV Oberkirch | SVO | #f0dc14 | #111111
+SV Oberwolfach | SVO | #b5281e | #8c8c8c
+SV Ödsbach | SVÖ | #111111 | #ffffff
+Offenburger FV | OFV | #cc1238 | #ffffff
+TuS Oppenau | TUS | #c8141c | #111111
+FC Rastatt 04 | FCR | #f2e60a | #111111
+SV Rust | SVR | #1c1cd8 | #ffffff
+SV Schapbach | SVS | #129a6a | #ffffff
+SpVgg Schiltach | SPV | #dc1414 | #ffffff
+FV Schutterwald | FVS | #149632 | #111111
+SV Stadelhofen | SVS | #d81818 | #ffffff
+FC Teningen | FCT | #111111 | #ffffff
+FC 08 Villingen | FCV | #111111 | #ffffff
+FC Wolfach | FCW | #1573b8 | #f0d010
+Zeller FV | ZFV | #f2b414 | #111111
+
+Liste: Weitere Vereine
+TSV 1860 München | M60 | #111111 | #ffffff
+SSV Reutlingen 05 | SSV | #111111 | #d81818
+SV Sandhausen | SVS | #111111 | #ffffff
+Stuttgarter Kickers | SVK | #18a4e0 | #ffffff
+SSV Ulm 1846 | ULM | #111111 | #ffffff
